@@ -84,6 +84,16 @@ input[type=text],input[type=time],input[type=number]{
 .check{display:flex; gap:10px; align-items:center; min-height:32px; cursor:pointer}
 .check input{width:20px; height:20px; margin:0; accent-color:var(--ink)}
 
+.fleet{display:grid; gap:8px}
+.frow{display:grid; grid-template-columns:minmax(0,1fr) 120px; gap:10px; align-items:center}
+.frow .check{min-height:44px}
+.frow input[type=number]{min-height:40px}
+.mv,input[type=date]{min-height:40px; font:15px var(--f-body); color:var(--fg); background:var(--in); border:1px solid var(--line); border-radius:6px; padding:0 8px; max-width:100%}
+input[type=date]{min-height:44px; font-size:16px; width:100%}
+.rli{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; align-items:start}
+.rli .mv{margin-top:4px; max-width:112px}
+.stop .mv{margin-top:6px; max-width:100%}
+.warnbox{padding:8px 10px; border-radius:6px; background:var(--soft); font-size:13px; border-left:4px solid var(--red)}
 .stepper{display:flex; align-items:center; gap:12px; flex-wrap:wrap}
 .count{font:700 34px/1 var(--f-head); min-width:36px; text-align:center; font-variant-numeric:tabular-nums}
 .dots{display:flex; gap:6px; flex-wrap:wrap}
@@ -145,6 +155,13 @@ input[type=text],input[type=time],input[type=number]{
 .carfoot{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
 .copybox{width:100%; min-height:110px; font:14px/1.4 var(--f-body); color:var(--fg); background:var(--in); border:1px solid var(--line); border-radius:8px; padding:10px}
 .addrow{display:grid; gap:8px}
+.crop{position:fixed; inset:0; z-index:1500; background:rgba(10,14,20,.92); display:grid; place-items:center; padding:16px; overflow:auto; color:#fff}
+.cropin{display:grid; gap:12px; width:min(720px,100%); justify-items:start}
+.cropin h2{color:#fff}
+.cropin .btn.ghost{color:#fff}
+.cropwrap{position:relative; touch-action:none; user-select:none; -webkit-user-select:none; line-height:0; max-width:100%; cursor:crosshair}
+.cropwrap img{max-width:100%; max-height:62vh; display:block; -webkit-user-drag:none; pointer-events:none}
+.cropbox{position:absolute; border:3px solid #ff4d5a; background:rgba(255,77,90,.18); pointer-events:none; box-sizing:border-box}
 .saved{list-style:none; margin:0; padding:0}
 .sv{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 10px; padding:10px 0; border-top:1px solid var(--line); align-items:center}
 .sv:first-child{border-top:0}
@@ -168,22 +185,30 @@ input[type=text],input[type=time],input[type=number]{
     <button class="btn primary" id="gateBtn" type="submit">Odemknout</button>
   </form>
 </div>
+<div id="crop" class="crop" hidden>
+  <div class="cropin">
+    <h2>Označ adresu příjemce</h2>
+    <div class="hint" style="color:inherit;opacity:.8">Přetáhni prstem obdélník přes místo dodání. Příště se oblast nabídne znovu.</div>
+    <div id="cropWrap" class="cropwrap"><img id="cropImg" alt="Dodací list"><div id="cropBox" class="cropbox" hidden></div></div>
+    <div class="row">
+      <button class="btn primary" id="cropOk" type="button" disabled>Přečíst výběr</button>
+      <button class="btn" id="cropAll" type="button">Přečíst celý list</button>
+      <button class="btn ghost" id="cropSkip" type="button">Přeskočit</button>
+    </div>
+  </div>
+</div>
 <header class="bar"><div class="wrap"><b class="badge">TURTO</b><h1>Trasa vykládky</h1><button class="btn sm ghost lockbtn" id="lockBtn" type="button">Zamknout</button></div></header>
 <main class="wrap">
 <div class="app">
   <div class="top">
-    <p>Vyfoť dodací listy a zvol počet aut. Zastávky se rozdělí tak, aby měl každý vůz body blízko sebe, a seřadí se do nejkratší cesty.</p>
+    <p>Vyfoť dodací listy a zvol, která auta jedou. Zastávky se rozdělí tak, aby měl každý vůz body blízko sebe, a seřadí se do nejkratší cesty.</p>
   </div>
 
   <div class="col">
     <section class="card" aria-labelledby="h-cars">
-      <h2 id="h-cars">Auta</h2>
-      <div class="stepper">
-        <button class="btn sq" id="carMinus" type="button" aria-label="Méně aut">−</button>
-        <output id="carCount" class="count" aria-live="polite">2</output>
-        <button class="btn sq" id="carPlus" type="button" aria-label="Více aut">+</button>
-        <div id="carDots" class="dots" aria-hidden="true"></div>
-      </div>
+      <h2 id="h-cars">Auta a limity</h2>
+      <div id="fleet" class="fleet"></div>
+      <div class="hint">Zaškrtni auta, která jedou. Do kolonky „Max“ napiš, kolik zastávek smí auto vzít (třeba 3, když se musí dřív vrátit). Prázdná kolonka znamená bez omezení.</div>
       <div>
         <label class="lbl" for="depot">Výchozí bod (sklad)</label>
         <input id="depot" type="text" autocomplete="off" placeholder="Adresa skladu">
@@ -200,16 +225,18 @@ input[type=text],input[type=time],input[type=number]{
 
     <section class="card" aria-labelledby="h-stops">
       <div class="row between">
-        <h2 id="h-stops">Zastávky <span id="stopCount" class="hint"></span></h2>
-        <button class="btn sm ghost" id="clearAll" type="button">Smazat vše</button>
+        <h2 id="h-stops">Zakázky <span id="stopCount" class="hint"></span></h2>
+        <div class="row"><button class="btn sm primary" id="newDay" type="button">Nový závoz</button><button class="btn sm ghost" id="clearAll" type="button">Smazat vše</button></div>
       </div>
+      <div><label class="lbl" for="day">Datum závozu</label><input id="day" type="date"><div id="dayHint" class="hint"></div></div>
       <div class="row">
         <label class="btn primary" for="cam" id="camBtn" role="button">Vyfotit list</label>
         <label class="btn" for="pick" id="pickBtn" role="button">Vybrat fotky</label>
         <input class="sr" id="cam" type="file" accept="image/*" capture="environment">
         <input class="sr" id="pick" type="file" accept="image/*" multiple>
       </div>
-      <div id="photoHint" class="hint">Fotit stačí část s adresou příjemce, zblízka, ostře a bez odlesků. Čtení probíhá v telefonu, při prvním použití se stahuje čeština (pár MB).</div>
+      <label class="check"><input id="cropOn" type="checkbox"> Před čtením vybrat oblast s adresou</label>
+      <div id="photoHint" class="hint">Můžeš vyfotit celý list, aplikace si adresu najde sama. S výběrem oblasti čte přesněji a pamatuje si, kde na listu adresa je. Čtení probíhá v telefonu, při prvním použití se stahuje čeština (pár MB).</div>
       <div class="addrow">
         <input id="manualFirm" type="text" autocomplete="off" placeholder="Firma (pro koho to je)" aria-label="Firma, pro kterou je zastávka">
         <input id="manual" type="text" autocomplete="off" placeholder="Adresa, např. Masarykova 234, Hořovice" aria-label="Adresa zastávky">
@@ -230,8 +257,9 @@ input[type=text],input[type=time],input[type=number]{
 
     <section class="card" aria-labelledby="h-saved">
       <h2 id="h-saved">Uložené trasy</h2>
+      <div class="hint">Trasa se uloží pod datem závozu. Ulož znovu stejný den a přepíše se.</div>
       <div class="row" style="flex-wrap:nowrap">
-        <input id="saveName" type="text" autocomplete="off" placeholder="Název, např. Úterý Praha východ" aria-label="Název uložené trasy">
+        <input id="saveName" type="text" autocomplete="off" placeholder="Poznámka (nepovinné), např. Praha východ" aria-label="Poznámka k uložené trase">
         <button class="btn primary" id="saveBtn" type="button">Uložit</button>
       </div>
       <div id="saveMsg" class="hint" aria-live="polite"></div>
@@ -252,7 +280,7 @@ input[type=text],input[type=time],input[type=number]{
     <section class="card" aria-labelledby="h-routes">
       <div class="row between">
         <h2 id="h-routes">Trasy aut</h2>
-        <button class="btn sm" id="confirmAll" type="button" hidden>Potvrdit všechna auta</button>
+        <div class="row"><button class="btn sm ghost" id="unpin" type="button" hidden>Přepočítat automaticky</button><button class="btn sm" id="confirmAll" type="button" hidden>Potvrdit všechna auta</button></div>
       </div>
       <textarea id="copybox" class="copybox" readonly hidden aria-label="Text ke zkopírování"></textarea>
       <div id="results"></div>
@@ -289,52 +317,58 @@ function rng(a) {
 function toXY(p, lat0) { return { x: p.lng * Math.cos(rad(lat0)) * 111.32, y: p.lat * 110.57 }; }
 const d2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 
-function assignCap(P, C, cap) {
+function assignCap(P, C, caps, fixed) {
   const pairs = [];
   P.forEach((p, i) => C.forEach((c, j) => pairs.push([d2(p, c), i, j])));
   pairs.sort((u, v) => u[0] - v[0] || u[1] - v[1] || u[2] - v[2]);
   const a = new Array(P.length).fill(-1), cnt = new Array(C.length).fill(0);
   let left = P.length;
   for (const [, i, j] of pairs) {
-    if (a[i] < 0 && cnt[j] < cap) { a[i] = j; cnt[j]++; if (--left === 0) break; }
+    if (a[i] < 0 && cnt[j] < caps[j]) { a[i] = j; cnt[j]++; if (--left === 0) break; }
   }
   for (let j = 0; j < C.length; j++) {
-    if (cnt[j] === 0) {
+    if (cnt[j] === 0 && !fixed[j] && caps[j] > 0) {
       let bi = -1, bd = -1;
-      P.forEach((p, i) => { if (cnt[a[i]] > 1) { const d = d2(p, C[a[i]]); if (d > bd) { bd = d; bi = i; } } });
+      P.forEach((p, i) => { if (a[i] >= 0 && cnt[a[i]] > 1) { const d = d2(p, C[a[i]]); if (d > bd) { bd = d; bi = i; } } });
       if (bi >= 0) { cnt[a[bi]]--; a[bi] = j; cnt[j]++; }
     }
   }
   return a;
 }
 
-function cluster(P, k, balance, seed) {
-  const n = P.length; k = Math.max(1, Math.min(k, n));
+/* P: body k rozdělení, caps: kolik smí vzít každé auto, anchors[j]: už přiřazené (ručně) body auta j */
+function clusterCap(P, caps, anchors, seed) {
+  const n = P.length, k = caps.length;
+  if (!n) return [];
   if (k === 1) return new Array(n).fill(0);
-  const cap = balance ? Math.ceil(n / k) : n;
+  const fixed = anchors.map(g => g.length > 0);
   let best = null, bestSse = Infinity;
   for (let r = 0; r < 24; r++) {
     const rnd = rng(seed + r * 7919);
-    const C = [{ x: P[Math.floor(rnd() * n)].x, y: P[Math.floor(rnd() * n)].y }];
-    C[0] = (() => { const p = P[Math.floor(rnd() * n)]; return { x: p.x, y: p.y }; })();
-    while (C.length < k) {
-      const dd = P.map(p => Math.min(...C.map(c => d2(p, c))));
-      const tot = dd.reduce((s, v) => s + v, 0);
+    const C = new Array(k).fill(null);
+    anchors.forEach((g, j) => { if (g.length) C[j] = { x: g.reduce((s, p) => s + p.x, 0) / g.length, y: g.reduce((s, p) => s + p.y, 0) / g.length }; });
+    for (let j = 0; j < k; j++) {
+      if (C[j]) continue;
+      const have = C.filter(Boolean);
       let idx = Math.floor(rnd() * n);
-      if (tot > 0) { let t = rnd() * tot; idx = 0; while (idx < n - 1 && (t -= dd[idx]) > 0) idx++; }
-      C.push({ x: P[idx].x, y: P[idx].y });
+      if (have.length) {
+        const dd = P.map(p => Math.min(...have.map(c => d2(p, c))));
+        const tot = dd.reduce((s, v) => s + v, 0);
+        if (tot > 0) { let t = rnd() * tot; idx = 0; while (idx < n - 1 && (t -= dd[idx]) > 0) idx++; }
+      }
+      C[j] = { x: P[idx].x, y: P[idx].y };
     }
     let a = null;
     for (let it = 0; it < 50; it++) {
-      const na = assignCap(P, C, cap);
+      const na = assignCap(P, C, caps, fixed);
       if (a && na.every((v, i) => v === a[i])) break;
       a = na;
       for (let j = 0; j < k; j++) {
-        const m = []; a.forEach((v, i) => { if (v === j) m.push(P[i]); });
+        const m = anchors[j].slice(); a.forEach((v, i) => { if (v === j) m.push(P[i]); });
         if (m.length) C[j] = { x: m.reduce((s, p) => s + p.x, 0) / m.length, y: m.reduce((s, p) => s + p.y, 0) / m.length };
       }
     }
-    const sse = a.reduce((s, v, i) => s + d2(P[i], C[v]), 0);
+    const sse = a.reduce((s, v, i) => s + (v >= 0 ? d2(P[i], C[v]) : 1e9), 0);
     if (sse < bestSse - 1e-9) { bestSse = sse; best = a; }
   }
   return best;
@@ -380,21 +414,37 @@ function fmtHM(min) {
   return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 }
 
+/* o.fleet: [{idx, name, max}] jen jedoucí auta. Zastávka s s.car je napevno u svého auta, ostatní se rozdělí automaticky. */
 function planRoutes(stops, o) {
+  const fleet = (o.fleet || []).slice();
   const valid = stops.filter(hasPos);
-  if (!valid.length) return { cars: [] };
+  if (!valid.length || !fleet.length) return { cars: [], unassigned: [] };
   const lat0 = mean(valid, 'lat');
-  const P = valid.map(s => toXY(s, lat0));
-  const k = Math.max(1, Math.min(o.cars, valid.length));
-  const a = cluster(P, k, o.balance, 1234);
-  let groups = Array.from({ length: k }, () => []);
-  a.forEach((j, i) => groups[j].push(valid[i]));
-  groups = groups.filter(g => g.length);
-  groups.sort((g, h) => mean(g, 'lng') - mean(h, 'lng'));
+  const XY = new Map(valid.map(s => [s, toXY(s, lat0)]));
+  const byIdx = new Map(fleet.map((f, j) => [f.idx, j]));
+  const groups = fleet.map(() => []);
+  const autoStops = [];
+  valid.forEach(s => { if (s.car != null && byIdx.has(s.car)) groups[byIdx.get(s.car)].push(s); else autoStops.push(s); });
+  const k = fleet.length, total = valid.length;
+  const hasMax = f => isNum(f.max) && f.max > 0;
+  const rem = fleet.map((f, j) => hasMax(f) ? Math.max(0, f.max - groups[j].length) : Infinity);
+  const unassigned = [];
+  if (autoStops.length) {
+    const target = Math.ceil(total / k);
+    let caps = rem.map((r, j) => o.balance ? Math.min(r, Math.max(0, target - groups[j].length)) : r);
+    if (caps.reduce((s, v) => s + v, 0) < autoStops.length) caps = rem.slice();
+    caps = caps.map(c => isFinite(c) ? c : autoStops.length);
+    const P = autoStops.map(s => XY.get(s));
+    const anchors = groups.map(g => g.map(s => XY.get(s)));
+    const a = clusterCap(P, caps, anchors, 1234);
+    a.forEach((j, i) => { if (j >= 0) groups[j].push(autoStops[i]); else unassigned.push(autoStops[i]); });
+  }
   const depot = hasPos(o.depot) ? o.depot : null;
   const speed = Math.max(5, +o.speed || 40), svc = Math.max(0, +o.svc || 0), t0 = parseHM(o.start);
   const ret = !!(o.ret && depot);
-  const cars = groups.map((g, idx) => {
+  const cars = [];
+  groups.forEach((g, j) => {
+    if (!g.length) return;
     const ord = orderRoute(g, depot, ret);
     let t = t0, prev = depot, km = 0;
     const items = ord.map(i => {
@@ -406,9 +456,10 @@ function planRoutes(stops, o) {
     });
     let back = 0;
     if (ret) { back = hav(prev, depot) * ROAD; km += back; t += back / speed * 60; }
-    return { idx, items, km, back, start: t0, end: t, ret };
+    const f = fleet[j];
+    cars.push({ idx: f.idx, name: f.name, max: hasMax(f) ? f.max : null, over: hasMax(f) && items.length > f.max, items, km, back, start: t0, end: t, ret });
   });
-  return { cars };
+  return { cars, unassigned };
 }
 
 function gmapsLinks(car, depotText) {
@@ -453,12 +504,21 @@ function gmapsLinks(car, depotText) {
   ].map(e => ({ id: uid(), recipient: e[0], address: e[1], ref: '', lat: e[2], lng: e[3], conf: 'high', geo: 'ok', ex: true }));
 
   const DEPOT = { text: 'Masarykova 234, 268 01 Hořovice', lat: 49.8366, lng: 13.9078 };
-  let S = { cars: 2, depot: Object.assign({}, DEPOT), ret: true, start: '07:00', svc: 10, speed: 40, balance: true, stops: null };
+  let S = { fleet: null, day: '', cars: 2, depot: Object.assign({}, DEPOT), ret: true, start: '07:00', svc: 10, speed: 40, balance: true, stops: null };
   try { const raw = localStorage.getItem(KEY); if (raw) { const o = JSON.parse(raw); if (o && typeof o === 'object') S = Object.assign(S, o); } } catch (e) { }
   if (!S.depot || !S.depot.text) S.depot = Object.assign({}, DEPOT);
   if (!Array.isArray(S.stops) || !S.stops.length) S.stops = EXAMPLES;
   S.stops.forEach(s => { if (s.geo === 'work') s.geo = hasPos(s) ? 'ok' : 'fail'; });
-  S.cars = Math.max(1, Math.min(8, +S.cars || 2));
+  const CAR_NAMES = ['Dukáto', 'Turto 1', 'Turto 2', 'Turto 3'];
+  const dayKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const nextWorkday = () => { const d = new Date(); d.setHours(12); do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6); return dayKey(d); };
+  const WD = ['neděle', 'pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota'];
+  const dayLabel = k => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(k || ''); if (!m) return ''; const d = new Date(+m[1], +m[2] - 1, +m[3], 12); return WD[d.getDay()] + ' ' + d.getDate() + '. ' + (d.getMonth() + 1) + '. ' + d.getFullYear(); };
+  if (!Array.isArray(S.fleet) || S.fleet.length !== 4) { const n = Math.max(1, Math.min(4, +S.cars || 2)); S.fleet = CAR_NAMES.map((_, i) => ({ on: i < n, max: null })); }
+  S.fleet.forEach(f => { f.on = !!f.on; f.max = isNum(f.max) && f.max > 0 ? Math.floor(f.max) : null; });
+  if (!S.fleet.some(f => f.on)) S.fleet[0].on = true;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(S.day || '')) S.day = dayKey(new Date());
+  const activeFleet = () => S.fleet.map((f, i) => ({ idx: i, name: CAR_NAMES[i], max: f.max, on: f.on })).filter(f => f.on);
 
   const BK = { items: [], armed: null };
   const UI = { confirmed: {}, selected: null, editing: null, queue: [], sample: null, canImg: false, plan: { cars: [] }, ready: null, clearArm: false };
@@ -518,14 +578,47 @@ function gmapsLinks(car, depotText) {
     const p = geoChain.then(run, run); geoChain = p.catch(() => { }); return p;
   }
 
-  async function prepImage(file) {
+  /* Okno pro označení oblasti s adresou. Vrací {x,y,w,h} (podíly obrázku), 'all' pro celý list, nebo null pro přeskočení. */
+  function askCrop(file) {
+    return new Promise(resolve => {
+      const ov = $('crop'), img = $('cropImg'), box = $('cropBox'), wrap = $('cropWrap');
+      const url = URL.createObjectURL(file);
+      let rect = null, st = null;
+      try { const r = JSON.parse(localStorage.getItem('trasa-crop')); if (r && r.w > 0.03 && r.h > 0.02) rect = r; } catch (e) { }
+      const cl = v => Math.max(0, Math.min(1, v));
+      const draw = () => {
+        if (!rect) { box.hidden = true; $('cropOk').disabled = true; return; }
+        box.hidden = false; $('cropOk').disabled = false;
+        box.style.left = rect.x * 100 + '%'; box.style.top = rect.y * 100 + '%'; box.style.width = rect.w * 100 + '%'; box.style.height = rect.h * 100 + '%';
+      };
+      const pos = e => { const b = wrap.getBoundingClientRect(); return { x: cl((e.clientX - b.left) / b.width), y: cl((e.clientY - b.top) / b.height) }; };
+      const done = v => {
+        ov.hidden = true; URL.revokeObjectURL(url); img.removeAttribute('src');
+        wrap.onpointerdown = wrap.onpointermove = wrap.onpointerup = wrap.onpointercancel = null;
+        $('cropOk').onclick = $('cropAll').onclick = $('cropSkip').onclick = null;
+        resolve(v);
+      };
+      wrap.onpointerdown = e => { st = pos(e); rect = { x: st.x, y: st.y, w: 0, h: 0 }; try { wrap.setPointerCapture(e.pointerId); } catch (er) { } draw(); e.preventDefault(); };
+      wrap.onpointermove = e => { if (!st) return; const q = pos(e); rect = { x: Math.min(st.x, q.x), y: Math.min(st.y, q.y), w: Math.abs(q.x - st.x), h: Math.abs(q.y - st.y) }; draw(); };
+      wrap.onpointerup = wrap.onpointercancel = () => { st = null; if (rect && (rect.w < 0.03 || rect.h < 0.02)) rect = null; draw(); };
+      $('cropOk').onclick = () => { try { localStorage.setItem('trasa-crop', JSON.stringify(rect)); } catch (e) { } done(rect); };
+      $('cropAll').onclick = () => done('all');
+      $('cropSkip').onclick = () => done(null);
+      img.onload = draw; img.src = url; draw(); ov.hidden = false;
+    });
+  }
+
+  async function prepImage(file, rect) {
     const url = URL.createObjectURL(file);
     try {
       const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-      const k = Math.min(1, 2200 / Math.max(img.naturalWidth, img.naturalHeight));
+      const nw = img.naturalWidth, nh = img.naturalHeight;
+      const sx = rect ? Math.round(rect.x * nw) : 0, sy = rect ? Math.round(rect.y * nh) : 0;
+      const sw = rect ? Math.max(20, Math.round(rect.w * nw)) : nw, sh = rect ? Math.max(20, Math.round(rect.h * nh)) : nh;
+      const k = Math.min(rect ? 2 : 1, 2200 / Math.max(sw, sh));
       const c = document.createElement('canvas');
-      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-      const x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height);
+      c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
+      const x = c.getContext('2d'); x.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
       const d = x.getImageData(0, 0, c.width, c.height), px = d.data;
       for (let i = 0; i < px.length; i += 4) {
         let g = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
@@ -598,7 +691,14 @@ function gmapsLinks(car, depotText) {
       const it = items[i]; it.status = 'work'; renderQueue();
       try {
         if (!window.Tesseract) throw { code: 'no_ocr' };
-        const blob = await prepImage(files[i]);
+        let area = null;
+        if ($('cropOn').checked) {
+          it.status = 'wait'; it.msg = ''; renderQueue();
+          const a = await askCrop(files[i]);
+          if (!a) { it.status = 'err'; it.msg = 'Přeskočeno.'; renderQueue(); continue; }
+          area = a === 'all' ? null : a; it.status = 'work'; renderQueue();
+        }
+        const blob = await prepImage(files[i], area);
         const res = await Tesseract.recognize(blob, 'ces', {
           logger: m => { if (m && m.status === 'recognizing text') { const p = Math.round((m.progress || 0) * 100); if (p !== it.p) { it.p = p; renderQueue(); } } }
         });
@@ -644,11 +744,14 @@ function gmapsLinks(car, depotText) {
     ul.innerHTML = S.stops.map(s => {
       const p = m.get(s.id);
       const mk = p ? `<span class="mk" style="--c:var(--c${p.car % 8})">${p.n}</span>` : '<span class="mk off">·</span>';
+      const pinned = s.car != null && S.fleet[s.car] && S.fleet[s.car].on;
+      const carSel = hasPos(s) ? `<select class="mv" data-mv="${s.id}" aria-label="Auto pro tuto zakázku"><option value=""${pinned ? '' : ' selected'}>Auto: automaticky</option>${activeFleet().map(f => `<option value="${f.idx}"${pinned && s.car === f.idx ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}</select>` : '';
       const chips = [];
       if (s.geo === 'work') chips.push('<span class="chip">hledám polohu…</span>');
       else if (!hasPos(s)) chips.push('<span class="chip err">bez polohy, do plánu se nezapočítá</span>');
       else if (s.conf === 'low' || s.conf === 'medium') chips.push('<span class="chip warn">poloha přibližná, ověř na mapě</span>');
       if (s.check) chips.push('<span class="chip warn">zkontroluj adresu z fotky</span>');
+      if (UI.plan.unassigned && UI.plan.unassigned.some(u => u.id === s.id)) chips.push('<span class="chip err">nevešla se do limitů aut</span>');
       if (s.ex) chips.push('<span class="chip">ukázka</span>');
       if (s.ref) chips.push(`<span class="chip">list ${esc(s.ref)}</span>`);
       const inBook = BK.items.some(x => x.id === placeId(s.address));
@@ -657,7 +760,7 @@ function gmapsLinks(car, depotText) {
       if (UI.editing === s.id) {
         return `<li class="stop${sel}" data-id="${s.id}">${mk}<div class="addrow"><input type="text" id="editf-${s.id}" value="${esc(s.recipient || '')}" placeholder="Firma (pro koho to je)" aria-label="Firma"><input type="text" id="edit-${s.id}" value="${esc(s.address)}" aria-label="Adresa"></div><div class="acts"><button class="btn sm primary" data-act="save" data-id="${s.id}" type="button">Uložit</button><button class="btn sm" data-act="cancel" data-id="${s.id}" type="button">Zpět</button></div></li>`;
       }
-      return `<li class="stop${sel}" data-id="${s.id}">${mk}<div>${s.recipient ? `<div class="rec">${esc(s.recipient)}</div>` : ''}<div class="addr">${esc(s.address)}</div>${chips.length ? `<div class="chips">${chips.join('')}</div>` : ''}</div><div class="acts"><button class="btn sm ghost" data-act="edit" data-id="${s.id}" type="button" aria-label="Upravit firmu a adresu">Upravit</button>${hasPos(s) && !s.ex && !inBook ? `<button class="btn sm ghost" data-act="book" data-id="${s.id}" type="button" aria-label="Uložit do adresáře">Do adresáře</button>` : ''}<button class="btn sm ghost" data-act="del" data-id="${s.id}" type="button" aria-label="Smazat zastávku">Smazat</button></div></li>`;
+      return `<li class="stop${sel}" data-id="${s.id}">${mk}<div>${s.recipient ? `<div class="rec">${esc(s.recipient)}</div>` : ''}<div class="addr">${esc(s.address)}</div>${chips.length ? `<div class="chips">${chips.join('')}</div>` : ''}${carSel}</div><div class="acts"><button class="btn sm ghost" data-act="edit" data-id="${s.id}" type="button" aria-label="Upravit firmu a adresu">Upravit</button>${hasPos(s) && !s.ex && !inBook ? `<button class="btn sm ghost" data-act="book" data-id="${s.id}" type="button" aria-label="Uložit do adresáře">Do adresáře</button>` : ''}<button class="btn sm ghost" data-act="del" data-id="${s.id}" type="button" aria-label="Smazat zastávku">Smazat</button></div></li>`;
     }).join('');
   }
 
@@ -665,7 +768,7 @@ function gmapsLinks(car, depotText) {
   const isConf = car => UI.confirmed[car.idx] === sig(car);
 
   function carText(car) {
-    const lines = [`Auto ${car.idx + 1}: ${fmtHM(car.start)} až ${fmtHM(car.end)}, ${kmFmt(car.km)}`];
+    const lines = [`${car.name}: ${fmtHM(car.start)} až ${fmtHM(car.end)}, ${kmFmt(car.km)}`];
     car.items.forEach((it, k) => lines.push(`${k + 1}. ${fmtHM(it.eta)} ${[it.s.recipient, it.s.address].filter(Boolean).join(', ')}`));
     if (car.ret && S.depot.text) lines.push(`Zpět: ${S.depot.text}`);
     return lines.join('\n');
@@ -674,11 +777,16 @@ function gmapsLinks(car, depotText) {
   function renderResults() {
     const cars = UI.plan.cars, el = $('results');
     $('confirmAll').hidden = !(cars.length > 1 && cars.some(c => !isConf(c)));
-    if (!cars.length) { el.innerHTML = '<p class="hint">Přidej aspoň jednu zastávku s polohou a tady se objeví trasy aut.</p>'; return; }
+    $('unpin').hidden = !S.stops.some(s => s.car != null);
+    const un = UI.plan.unassigned || [];
+    const warn = un.length ? `<div class="warnbox">${un.length} ${pl(un.length, 'zakázka se nevešla', 'zakázky se nevešly', 'zakázek se nevešlo')} do limitů aut. Zvyš limit, zapni další auto nebo zakázku přiřaď ručně.</div>` : '';
+    if (!cars.length) { el.innerHTML = warn + '<p class="hint">Přidej aspoň jednu zastávku s polohou a tady se objeví trasy aut.</p>'; return; }
     const d = dep();
-    el.innerHTML = cars.map((c, ci) => {
+
+    el.innerHTML = warn + cars.map((c, ci) => {
       const conf = isConf(c);
-      const rows = c.items.map((it, k) => `<li><button class="rt${UI.selected === it.s.id ? ' sel' : ''}" type="button" data-act="sel" data-id="${it.s.id}"><span class="mk" style="--c:var(--c${c.idx % 8})">${k + 1}</span><span class="t">${fmtHM(it.eta)}</span><span class="a">${it.s.recipient ? esc(it.s.recipient) : esc(it.s.address)}<small>${it.s.recipient ? esc(it.s.address) : ''}</small></span><span class="k">${k === 0 && !d ? 'start' : '+' + kmFmt(it.leg)}</span></button></li>`).join('');
+      const mvOpts = it => activeFleet().map(f => `<option value="${f.idx}"${f.idx === c.idx ? ' selected' : ''}>${esc(f.name)}</option>`).join('');
+      const rows = c.items.map((it, k) => `<li class="rli"><button class="rt${UI.selected === it.s.id ? ' sel' : ''}" type="button" data-act="sel" data-id="${it.s.id}"><span class="mk" style="--c:var(--c${c.idx % 8})">${k + 1}</span><span class="t">${fmtHM(it.eta)}</span><span class="a">${it.s.recipient ? esc(it.s.recipient) : esc(it.s.address)}<small>${it.s.recipient ? esc(it.s.address) : ''}</small></span><span class="k">${k === 0 && !d ? 'start' : '+' + kmFmt(it.leg)}</span></button><select class="mv" data-mv="${it.s.id}" aria-label="Přehodit zakázku do jiného auta">${mvOpts(it)}</select></li>`).join('');
       const back = c.ret ? `<li><div class="rt static"><span class="mk depot">S</span><span class="t">${fmtHM(c.end)}</span><span class="a">Zpět do skladu<small>${esc(S.depot.text)}</small></span><span class="k">+${kmFmt(c.back)}</span></div></li>` : '';
       let foot;
       if (!conf) {
@@ -688,7 +796,7 @@ function gmapsLinks(car, depotText) {
         const links = urls.map((u, i) => `<a class="btn primary" href="${esc(u)}" target="_blank" rel="noopener">Otevřít v Google Maps${urls.length > 1 ? ' – část ' + (i + 1) : ''}</a>`).join('');
         foot = `<div class="carfoot">${links}<button class="btn" type="button" data-act="copy" data-car="${c.idx}">Kopírovat seznam</button><button class="btn ghost" type="button" data-act="unconfirm" data-car="${c.idx}">Změnit</button></div>${urls.length > 1 ? '<div class="hint">Google Maps bere nejvýš 9 mezizastávek najednou, proto je trasa rozdělená na části. Další část začíná tam, kde končí předchozí.</div>' : ''}${d ? '' : '<div class="hint">Navigace začne od aktuální polohy telefonu a pojede zastávky v tomto pořadí.</div>'}`;
       }
-      return `${ci ? '<hr class="sep">' : ''}<div class="car"><div class="carhead"><span class="dot" style="--c:var(--c${c.idx % 8})"></span><h3 class="carname">Auto ${c.idx + 1}</h3><span class="metrics">${c.items.length} ${pl(c.items.length, 'zastávka', 'zastávky', 'zastávek')} · ${kmFmt(c.km)} · ${fmtHM(c.start)} až ${fmtHM(c.end)}</span></div><ul class="route">${rows}${back}</ul>${foot}</div>`;
+      return `${ci ? '<hr class="sep">' : ''}<div class="car"><div class="carhead"><span class="dot" style="--c:var(--c${c.idx % 8})"></span><h3 class="carname">${esc(c.name)}</h3><span class="metrics">${c.items.length}${c.max ? ' z ' + c.max : ''} ${pl(c.items.length, 'zastávka', 'zastávky', 'zastávek')} · ${kmFmt(c.km)} · ${fmtHM(c.start)} až ${fmtHM(c.end)}</span></div>${c.over ? `<div class="warnbox">Víc zakázek, než je limit ${c.max}. Přehoď některou do jiného auta.</div>` : ''}<ul class="route">${rows}${back}</ul>${foot}</div>`;
     }).join('');
   }
 
@@ -717,7 +825,7 @@ function gmapsLinks(car, depotText) {
       c.items.forEach((it, k) => {
         const on = UI.selected === it.s.id;
         const m = L.marker([it.s.lat, it.s.lng], { icon: pin(k + 1, col, on), draggable: true, zIndexOffset: on ? 1000 : 0 }).addTo(LL);
-        m.bindTooltip(esc(`Auto ${c.idx + 1}, ${k + 1}. ${it.s.recipient || it.s.address}`));
+        m.bindTooltip(esc(`${c.name}, ${k + 1}. ${it.s.recipient || it.s.address}`));
         m.on('click', () => select(it.s.id));
         m.on('dragend', ev => {
           const ll = ev.target.getLatLng(), st = S.stops.find(x => x.id === it.s.id);
@@ -730,7 +838,7 @@ function gmapsLinks(car, depotText) {
       L.marker([d.lat, d.lng], { icon: L.divIcon({ className: '', html: '<div class="pin depot">S</div>', iconSize: [30, 30], iconAnchor: [15, 15] }), interactive: false }).addTo(LL);
       all.push([d.lat, d.lng]);
     }
-    const key = S.stops.filter(hasPos).map(s => s.id).join(',') + (d ? '|d' : '') + '|' + S.cars;
+    const key = S.stops.filter(hasPos).map(s => s.id).join(',') + (d ? '|d' : '') + '|' + S.fleet.map(f => f.on ? 1 : 0).join('');
     LM.invalidateSize();
     if (all.length && key !== fitKey) { fitKey = key; LM.fitBounds(all, { padding: [40, 40], maxZoom: 15 }); }
     else if (UI.selected && UI.selected !== lastSel) { const s = S.stops.find(x => x.id === UI.selected); if (s && hasPos(s)) LM.panTo([s.lat, s.lng]); }
@@ -783,7 +891,7 @@ function gmapsLinks(car, depotText) {
 
   function renderLegend() {
     const cars = UI.plan.cars, d = dep();
-    $('legend').innerHTML = cars.map(c => `<span><span class="dot" style="--c:var(--c${c.idx % 8})"></span>Auto ${c.idx + 1} (${c.items.length})</span>`).join('') + (d ? '<span><span class="mk depot" style="width:14px;height:14px;font-size:9px">S</span>Sklad</span>' : '');
+    $('legend').innerHTML = cars.map(c => `<span><span class="dot" style="--c:var(--c${c.idx % 8})"></span>${esc(c.name)} (${c.items.length})</span>`).join('') + (d ? '<span><span class="mk depot" style="width:14px;height:14px;font-size:9px">S</span>Sklad</span>' : '');
   }
 
   function renderInfo() {
@@ -794,7 +902,7 @@ function gmapsLinks(car, depotText) {
       if (k >= 0) {
         const it = c.items[k];
         el.className = 'mapinfo';
-        el.innerHTML = `<b>Auto ${c.idx + 1}, zastávka ${k + 1}</b> · příjezd ${fmtHM(it.eta)}<br>${it.s.recipient ? esc(it.s.recipient) + ', ' : ''}${esc(it.s.address)}`;
+        el.innerHTML = `<b>${esc(c.name)}, zastávka ${k + 1}</b> · příjezd ${fmtHM(it.eta)}<br>${it.s.recipient ? esc(it.s.recipient) + ', ' : ''}${esc(it.s.address)}`;
         return;
       }
     }
@@ -802,9 +910,10 @@ function gmapsLinks(car, depotText) {
   }
 
   function renderControls() {
-    $('carCount').textContent = S.cars;
-    $('carDots').innerHTML = Array.from({ length: S.cars }, (_, i) => `<span class="dot" style="--c:var(--c${i})"></span>`).join('');
-    $('carMinus').disabled = S.cars <= 1; $('carPlus').disabled = S.cars >= 8;
+    const only = S.fleet.filter(f => f.on).length === 1;
+    $('fleet').innerHTML = S.fleet.map((f, i) => `<div class="frow"><label class="check"><input type="checkbox" data-f="on" data-i="${i}"${f.on ? ' checked' : ''}${f.on && only ? ' disabled' : ''}><span class="dot" style="--c:var(--c${i})"></span><b>${esc(CAR_NAMES[i])}</b></label><input type="number" inputmode="numeric" min="1" max="99" data-f="max" data-i="${i}" value="${f.max || ''}" placeholder="Max" aria-label="Nejvíc zastávek pro ${esc(CAR_NAMES[i])}"${f.on ? '' : ' disabled'}></div>`).join('');
+    $('day').value = S.day;
+    $('dayHint').textContent = dayLabel(S.day);
   }
 
   function renderDepotStatus() {
@@ -816,17 +925,44 @@ function gmapsLinks(car, depotText) {
   }
 
   function update() {
-    UI.plan = planRoutes(S.stops, { cars: S.cars, depot: S.depot, ret: S.ret, start: S.start, svc: S.svc, speed: S.speed, balance: S.balance });
+    UI.plan = planRoutes(S.stops, { fleet: activeFleet(), depot: S.depot, ret: S.ret, start: S.start, svc: S.svc, speed: S.speed, balance: S.balance });
     applyRoads();
-    renderControls(); renderStops(); renderMap(); renderInfo(); renderResults(); renderDepotStatus();
+    if (!(document.activeElement && document.activeElement.matches && document.activeElement.matches('#fleet input[type=number], #day'))) renderControls();
+    renderStops(); renderMap(); renderInfo(); renderResults(); renderDepotStatus();
     save();
   }
 
   /* ---------- události ---------- */
   function select(id) { UI.selected = UI.selected === id ? null : id; renderStops(); renderMap(); renderInfo(); renderResults(); }
 
-  $('carMinus').onclick = () => { S.cars = Math.max(1, S.cars - 1); update(); };
-  $('carPlus').onclick = () => { S.cars = Math.min(8, S.cars + 1); update(); };
+  $('fleet').onchange = e => {
+    const t = e.target, i = +t.dataset.i; if (!t.dataset.f || !S.fleet[i]) return;
+    if (t.dataset.f === 'on') { S.fleet[i].on = t.checked; if (!S.fleet.some(f => f.on)) S.fleet[i].on = true; renderControls(); }
+    else { const v = parseInt(t.value, 10); S.fleet[i].max = v > 0 ? Math.min(99, v) : null; }
+    UI.confirmed = {}; update(); renderControls();
+  };
+  $('day').onchange = e => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) { S.day = e.target.value; } $('dayHint').textContent = dayLabel(S.day); save(); };
+  const moveStop = (id, v) => {
+    const st = S.stops.find(x => x.id === id); if (!st) return;
+    /* ostatní zakázky zůstanou u svých aut, aby se po jednom přehození nepřeskládalo všechno */
+    UI.plan.cars.forEach(c => c.items.forEach(it => { const o = S.stops.find(x => x.id === it.s.id); if (o && o.car == null) o.car = c.idx; }));
+    if (v === '') delete st.car; else st.car = +v;
+    UI.confirmed = {}; update();
+  };
+  document.addEventListener('change', e => { const t = e.target; if (t && t.dataset && t.dataset.mv) moveStop(t.dataset.mv, t.value); });
+  $('unpin').onclick = () => { S.stops.forEach(s => { delete s.car; }); UI.confirmed = {}; update(); };
+  let newArm = false;
+  $('newDay').onclick = () => {
+    if (S.stops.length && !newArm) {
+      newArm = true; $('newDay').textContent = 'Smazat a začít nový?';
+      setTimeout(() => { newArm = false; $('newDay').textContent = 'Nový závoz'; }, 4000); return;
+    }
+    newArm = false; $('newDay').textContent = 'Nový závoz';
+    S.stops = []; S.day = nextWorkday(); S.fleet.forEach(f => { f.max = null; });
+    UI.selected = null; UI.editing = null; UI.confirmed = {}; UI.queue = [];
+    renderQueue(); update(); renderControls(); saveMsg('Nový závoz na ' + dayLabel(S.day) + '. Datum můžeš změnit u zakázek.', 'ok');
+    $('day').scrollIntoView({ block: 'center' });
+  };
   $('start').oninput = e => { S.start = e.target.value || '07:00'; update(); };
   $('svc').oninput = e => { S.svc = Math.max(0, Math.min(240, parseInt(e.target.value, 10) || 0)); update(); };
   $('speed').oninput = e => { const v = parseInt(e.target.value, 10); if (v >= 10) { S.speed = Math.min(110, v); update(); } };
@@ -969,7 +1105,10 @@ function gmapsLinks(car, depotText) {
   const lsWrite = a => { try { localStorage.setItem(LKEY, JSON.stringify(a)); return true; } catch (e) { return false; } };
   const saveMsg = (t, cls) => { const e = $('saveMsg'); e.textContent = t; e.className = 'hint' + (cls ? ' ' + cls : ''); };
 
+  const dayOf = r => /^\d{4}-\d{2}-\d{2}$/.test(r.day || '') ? r.day : dayKey(new Date(r.savedAt || 0));
+  const bySaved = (a, b) => dayOf(b).localeCompare(dayOf(a)) || (b.savedAt || 0) - (a.savedAt || 0);
   function renderSaved() {
+    SV.items.sort(bySaved);
     const ul = $('savedList');
     $('saveWhere').textContent = SV.cloud ? (SV.offline ? 'Server teď neodpovídá, zobrazuji poslední známý stav. Zkus to za chvíli.' : 'Uloženo na serveru, zašifrované heslem. Najdeš je na každém zařízení po zadání hesla.') : 'Uloženo jen v tomto prohlížeči. Na jiném zařízení tu nebudou, dokud nenastavíš server (viz návod).';
     if (!SV.items.length) { ul.innerHTML = '<li class="hint">Zatím nic uloženého. Název dej třeba podle dne nebo oblasti.</li>'; return; }
@@ -977,26 +1116,26 @@ function gmapsLinks(car, depotText) {
       const n = (r.stops || []).length, d = new Date(r.savedAt || 0);
       const when = isFinite(d) ? d.toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
       const arm = SV.armed === r.id;
-      return `<li class="sv"><div><b>${esc(r.name)}</b><small>${n} ${pl(n, 'zastávka', 'zastávky', 'zastávek')} · ${r.cars || 1} ${pl(r.cars || 1, 'auto', 'auta', 'aut')} · ${esc(when)}</small></div><div class="acts"><button class="btn sm" type="button" data-sv="load" data-id="${esc(r.id)}">Načíst</button><button class="btn sm ghost" type="button" data-sv="del" data-id="${esc(r.id)}">${arm ? 'Opravdu smazat?' : 'Smazat'}</button></div></li>`;
+      return `<li class="sv"><div><b>${esc(r.name)}</b><small>${n} ${pl(n, 'zastávka', 'zastávky', 'zastávek')} · ${Array.isArray(r.fleet) ? r.fleet.filter(f => f.on).length : (r.cars || 1)} ${pl(Array.isArray(r.fleet) ? r.fleet.filter(f => f.on).length : (r.cars || 1), 'auto', 'auta', 'aut')} · uloženo ${esc(when)}</small></div><div class="acts"><button class="btn sm" type="button" data-sv="load" data-id="${esc(r.id)}">Načíst</button><button class="btn sm ghost" type="button" data-sv="del" data-id="${esc(r.id)}">${arm ? 'Opravdu smazat?' : 'Smazat'}</button></div></li>`;
     }).join('');
   }
 
   async function saveRoute() {
     if (!S.stops.length) { saveMsg('Nejdřív přidej nějaké zastávky.', 'warn'); return; }
-    const d = new Date();
-    const name = $('saveName').value.trim() || `Trasa ${d.getDate()}. ${d.getMonth() + 1}. (${S.cars} ${pl(S.cars, 'auto', 'auta', 'aut')})`;
+    const note = $('saveName').value.trim();
+    const name = dayLabel(S.day) + (note ? ' · ' + note : '');
     const same = SV.items.find(r => norm(r.name) === norm(name));
     const id = same ? same.id : 'r' + Date.now().toString(36) + uid();
     const rec = JSON.parse(JSON.stringify({
-      kind: 'route', name, savedAt: Date.now(), cars: S.cars, ret: S.ret, start: S.start, svc: S.svc, speed: S.speed, balance: S.balance,
+      kind: 'route', name, day: S.day, note, savedAt: Date.now(), fleet: S.fleet.map(f => ({ on: f.on, max: f.max })), ret: S.ret, start: S.start, svc: S.svc, speed: S.speed, balance: S.balance,
       depot: { text: S.depot.text || '', lat: hasPos(S.depot) ? S.depot.lat : null, lng: hasPos(S.depot) ? S.depot.lng : null },
-      stops: S.stops.map(s => ({ id: s.id, recipient: s.recipient || '', address: s.address, ref: s.ref || '', lat: hasPos(s) ? s.lat : null, lng: hasPos(s) ? s.lng : null, conf: s.conf || 'medium', ex: !!s.ex }))
+      stops: S.stops.map(s => ({ id: s.id, recipient: s.recipient || '', address: s.address, ref: s.ref || '', lat: hasPos(s) ? s.lat : null, lng: hasPos(s) ? s.lng : null, conf: s.conf || 'medium', ex: !!s.ex, car: s.car != null ? s.car : null }))
     }));
     $('saveBtn').disabled = true;
     try {
       if (SV.cloud) { await remoteSave(id, await encrypt(rec)); await refreshSaved(); }
       else {
-        const arr = SV.items.filter(r => r.id !== id); arr.unshift(Object.assign({ id }, rec));
+        const arr = SV.items.filter(r => r.id !== id); arr.unshift(Object.assign({ id }, rec)); arr.sort(bySaved);
         if (!lsWrite(arr)) throw new Error('ls');
         SV.items = arr;
       }
@@ -1010,17 +1149,21 @@ function gmapsLinks(car, depotText) {
   }
 
   function loadRoute(r) {
-    S.cars = Math.max(1, Math.min(8, +r.cars || 2)); S.ret = !!r.ret; S.start = r.start || '07:00';
+    if (Array.isArray(r.fleet) && r.fleet.length === 4) S.fleet = r.fleet.map(f => ({ on: !!f.on, max: isNum(f.max) && f.max > 0 ? f.max : null }));
+    else { const n = Math.max(1, Math.min(4, +r.cars || 2)); S.fleet = CAR_NAMES.map((_, i) => ({ on: i < n, max: null })); }
+    if (!S.fleet.some(f => f.on)) S.fleet[0].on = true;
+    S.day = /^\d{4}-\d{2}-\d{2}$/.test(r.day || '') ? r.day : dayKey(new Date(r.savedAt || Date.now()));
+    S.ret = !!r.ret; S.start = r.start || '07:00';
     S.svc = +r.svc || 0; S.speed = +r.speed || 40; S.balance = r.balance !== false;
     const dp = r.depot || {};
     S.depot = { text: dp.text || '', lat: isNum(dp.lat) ? dp.lat : null, lng: isNum(dp.lng) ? dp.lng : null };
     if (S.depot.text && !hasPos(S.depot)) S.depot.geo = 'fail';
-    S.stops = (r.stops || []).map(s => Object.assign({}, s, { geo: hasPos(s) ? 'ok' : 'fail' }));
+    S.stops = (r.stops || []).map(s => { const o = Object.assign({}, s, { geo: hasPos(s) ? 'ok' : 'fail' }); if (o.car == null) delete o.car; return o; });
     UI.confirmed = {}; UI.selected = null; UI.editing = null;
     $('depot').value = S.depot.text; $('start').value = S.start; $('svc').value = S.svc; $('speed').value = S.speed;
     $('ret').checked = S.ret; $('balance').checked = S.balance;
     update();
-    saveMsg(`Načteno: ${r.name}. Zbývá potvrdit trasy jednotlivých aut.`, 'ok');
+    renderControls(); saveMsg(`Načteno: ${r.name}. Zbývá potvrdit trasy jednotlivých aut.`, 'ok');
   }
 
   $('saveBtn').onclick = saveRoute;
@@ -1091,7 +1234,7 @@ function gmapsLinks(car, depotText) {
           else if (o && o.name) out.push(Object.assign({ id: r.id }, o));
         } catch (e) { }
       }
-      out.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+      out.sort(bySaved);
       SV.items = out; BK.items = places; SV.offline = false;
     } catch (e) { SV.offline = true; }
     renderSaved(); renderBook(); renderStops();
@@ -1130,6 +1273,7 @@ function gmapsLinks(car, depotText) {
   $('depot').value = S.depot.text || '';
   $('start').value = S.start; $('svc').value = S.svc; $('speed').value = S.speed;
   $('ret').checked = !!S.ret; $('balance').checked = !!S.balance;
+  renderControls();
   if (S.depot.text && !hasPos(S.depot)) S.depot.geo = 'fail';
   renderCaps();
   renderBook();
