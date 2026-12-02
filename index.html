@@ -1003,6 +1003,7 @@ function gmapsLinks(car, depotText) {
   };
 
   $('stopList').onclick = e => {
+    if (e.target.closest('select')) return;
     const b = e.target.closest('[data-act]'); const li = e.target.closest('.stop');
     if (!b) { if (li && UI.editing !== li.dataset.id) select(li.dataset.id); return; }
     const id = b.dataset.id, s = S.stops.find(x => x.id === id);
