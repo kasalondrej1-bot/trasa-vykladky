@@ -1,0 +1,1056 @@
+<!doctype html>
+<html lang="cs"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Trasa vykládky</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Carlito:wght@400;700&display=swap">
+<style>
+:root{padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px)}
+[hidden]{display:none!important}
+img{max-width:100%}
+/* Vzhled jako Předávací protokol TURTO: tmavě modrý pruh s červeným štítkem, šedý podklad, bílé karty.
+   Vlevo auta a zastávky, vpravo mapa a trasy. Barvy aut nesou význam, červená je jen značka a hlavní tlačítko. */
+:root{
+  --bg:#eef0f3; --surface:#ffffff; --fg:#1f2733; --muted:#6b7686; --line:#cfd5de; --in:#f6f7f9; --soft:#e6e9ee;
+  --red:#c8222f; --red-fg:#ffffff; --navy:#2b3440; --navy-fg:#ffffff;
+  --ink:#2b3440; --ink-fg:#ffffff; --warn:#9a5b06; --err:#b42318; --ok:#157347;
+  --map-bg:#e4e8ee; --map-grid:#cfd5de; --on-c:#ffffff;
+  --c0:#2563eb; --c1:#c2410c; --c2:#15803d; --c3:#9333ea; --c4:#0e7490; --c5:#a16207; --c6:#db2777; --c7:#64748b;
+  --f-head:Carlito,Calibri,"Segoe UI",Roboto,sans-serif; --f-body:Carlito,Calibri,"Segoe UI",Roboto,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#161a20; --surface:#222831; --fg:#e8ecf1; --muted:#98a3b3; --line:#3a4350; --in:#1a1f26; --soft:#2c3440;
+    --ink:#e8ecf1; --ink-fg:#161a20; --warn:#f0b24a; --err:#f2837a; --ok:#5fcf8f;
+    --map-bg:#1a1f26; --map-grid:#2a323d; --on-c:#0b0f14;
+    --c0:#6aa8ff; --c1:#ff9a52; --c2:#4fd68a; --c3:#c792ff; --c4:#3fd0e6; --c5:#f5c342; --c6:#ff7eb6; --c7:#9aa8bb;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#161a20; --surface:#222831; --fg:#e8ecf1; --muted:#98a3b3; --line:#3a4350; --in:#1a1f26; --soft:#2c3440;
+  --ink:#e8ecf1; --ink-fg:#161a20; --warn:#f0b24a; --err:#f2837a; --ok:#5fcf8f;
+  --map-bg:#1a1f26; --map-grid:#2a323d; --on-c:#0b0f14;
+  --c0:#6aa8ff; --c1:#ff9a52; --c2:#4fd68a; --c3:#c792ff; --c4:#3fd0e6; --c5:#f5c342; --c6:#ff7eb6; --c7:#9aa8bb;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0; background:var(--bg); color:var(--fg); font:16px/1.4 var(--f-body); padding-bottom:48px}
+body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-inset-top,0px); background:var(--navy); z-index:10}
+.wrap{max-width:1120px; margin:0 auto; padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:max(16px,env(safe-area-inset-right,0px))}
+header.bar{background:var(--navy); color:var(--navy-fg); padding-block:12px; position:sticky; top:env(safe-area-inset-top,0px); z-index:5}
+header.bar .wrap{display:flex; align-items:center; gap:12px}
+.badge{background:var(--red); color:var(--red-fg); padding:3px 10px; border-radius:3px; font:700 18px var(--f-head)}
+header.bar h1{font:400 17px var(--f-head); margin:0}
+main.wrap{padding-block:16px 0}
+h1,h2,h3{font-family:var(--f-head); margin:0; text-wrap:balance}
+h2{font-size:20px}
+p{margin:0}
+.app{max-width:1120px; margin:0 auto; display:grid; gap:16px}
+.top p{color:var(--muted); max-width:62ch}
+.col{display:grid; gap:16px; min-width:0; align-content:start}
+@media (min-width:920px){
+  .app{grid-template-columns:minmax(340px,400px) minmax(0,1fr); align-items:start}
+  .top{grid-column:1/-1}
+}
+.card{background:var(--surface); border-radius:8px; padding:16px; display:grid; gap:14px; min-width:0}
+.row{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+.row.between{justify-content:space-between}
+.hint{font-size:13px; color:var(--muted)}
+.hint.warn{color:var(--warn)} .hint.err{color:var(--err)} .hint.ok{color:var(--ok)}
+
+.btn{
+  font:700 15px/1 var(--f-body); min-height:44px; padding:0 18px; border-radius:6px;
+  border:1px solid var(--line); background:var(--surface); color:var(--fg); cursor:pointer;
+  display:inline-flex; align-items:center; justify-content:center; gap:8px; text-decoration:none; text-align:center;
+}
+.btn:hover{background:var(--soft)}
+.btn.primary{background:var(--red); color:var(--red-fg); border-color:var(--red)}
+.btn.primary:hover{opacity:.92; background:var(--red)}
+.btn.sq{width:44px; padding:0; font-size:22px}
+.btn.sm{min-height:36px; padding:0 12px; font-size:13px}
+.btn.ghost{border-color:transparent; background:transparent; color:var(--muted)}
+.btn[aria-disabled="true"],.btn:disabled{opacity:.5; pointer-events:none}
+.btn:focus-visible,input:focus-visible,.rt:focus-visible{outline:2px solid var(--fg); outline-offset:2px}
+.sr{position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; pointer-events:none}
+
+label.lbl{display:block; font-size:12px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); margin-bottom:6px}
+input[type=text],input[type=time],input[type=number]{
+  width:100%; min-height:44px; padding:0 12px; font:16px var(--f-body); color:var(--fg);
+  background:var(--in); border:1px solid var(--line); border-radius:6px;
+}
+.grid3{display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:12px}
+.check{display:flex; gap:10px; align-items:center; min-height:32px; cursor:pointer}
+.check input{width:20px; height:20px; margin:0; accent-color:var(--ink)}
+
+.stepper{display:flex; align-items:center; gap:12px; flex-wrap:wrap}
+.count{font:700 34px/1 var(--f-head); min-width:36px; text-align:center; font-variant-numeric:tabular-nums}
+.dots{display:flex; gap:6px; flex-wrap:wrap}
+.dot{width:14px; height:14px; border-radius:50%; background:var(--c)}
+
+.mk{--c:var(--muted); width:26px; height:26px; border-radius:50%; background:var(--c); color:var(--on-c);
+  display:inline-grid; place-items:center; font:700 13px/1 var(--f-head); flex:none; font-variant-numeric:tabular-nums}
+.mk.off{background:var(--soft); color:var(--muted)}
+.mk.depot{background:var(--ink); color:var(--ink-fg); border-radius:6px}
+
+.note{background:var(--soft); border-radius:8px; padding:10px 12px; color:var(--muted); font-size:13px}
+.queue{display:grid; gap:4px}
+.q{display:flex; gap:8px; align-items:center; font-size:13px; color:var(--muted)}
+.q.err{color:var(--err)}
+.spin{width:14px; height:14px; border-radius:50%; border:2px solid var(--line); border-top-color:var(--fg); animation:sp .8s linear infinite; flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+
+.stops{list-style:none; margin:0; padding:0}
+.stop{display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:10px; padding:10px 0; border-top:1px solid var(--line); align-items:start}
+.stop:first-child{border-top:0}
+.rec{font-weight:600; overflow-wrap:anywhere}
+.addr{color:var(--muted); overflow-wrap:anywhere}
+.chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:4px}
+.chip{font-size:12px; padding:2px 8px; border-radius:999px; background:var(--soft); color:var(--muted)}
+.chip.warn{color:var(--warn)} .chip.err{color:var(--err)}
+.acts{display:flex; gap:2px}
+.acts .btn{min-height:40px; min-width:40px; padding:0 8px}
+.stop.sel{background:var(--soft); margin-inline:-8px; padding-inline:8px; border-radius:8px}
+
+.gate{position:fixed; inset:0; z-index:2000; background:var(--bg); display:grid; place-items:center; padding:16px; overflow:auto}
+.gate .card{width:min(380px,100%)}
+.lockbtn{margin-left:auto; color:var(--navy-fg)!important}
+.map{position:relative; z-index:0; height:460px; background:var(--map-bg); border:1px solid var(--line); border-radius:8px; overflow:hidden}
+.pin{width:30px; height:30px; border-radius:50%; display:grid; place-items:center; color:var(--on-c); font:700 13px var(--f-head); border:2px solid var(--surface); box-shadow:0 1px 5px rgba(0,0,0,.45); cursor:grab}
+.pin.on{outline:3px solid var(--fg)}
+.pin.depot{background:var(--navy); color:#fff; border-radius:6px; cursor:default}
+.leaflet-container{font-family:var(--f-body)}
+.map .empty{padding:48px 20px; text-align:center; color:var(--muted)}
+.legend{display:flex; flex-wrap:wrap; gap:6px 16px; font-size:13px; color:var(--muted)}
+.legend span{display:inline-flex; align-items:center; gap:6px}
+.mapinfo{min-height:42px; font-size:14px}
+
+.car{display:grid; gap:10px}
+.carhead{display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px}
+.carname{font:700 18px var(--f-head)}
+.metrics{color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums}
+.route{list-style:none; margin:0; padding:0; display:grid; gap:2px}
+.rt{
+  display:grid; grid-template-columns:26px 46px minmax(0,1fr) auto; gap:10px; align-items:start; width:100%;
+  padding:8px 6px; border-radius:8px; border:0; background:none; font:inherit; color:inherit; text-align:left; cursor:pointer;
+}
+.rt:hover,.rt.sel{background:var(--soft)}
+.rt .t{font-weight:600; font-variant-numeric:tabular-nums}
+.rt .a{overflow-wrap:anywhere}
+.rt .a small{display:block; color:var(--muted); font-size:13px}
+.rt .k{color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; white-space:nowrap}
+.rt.static{cursor:default}
+.carfoot{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+.copybox{width:100%; min-height:110px; font:14px/1.4 var(--f-body); color:var(--fg); background:var(--in); border:1px solid var(--line); border-radius:8px; padding:10px}
+.saved{list-style:none; margin:0; padding:0}
+.sv{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 10px; padding:10px 0; border-top:1px solid var(--line); align-items:center}
+.sv:first-child{border-top:0}
+.sv b{display:block; overflow-wrap:anywhere}
+.sv small{color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums}
+.sv .acts{gap:6px}
+.sep{height:1px; background:var(--line); border:0; margin:6px 0}
+</style>
+
+</head>
+<body>
+<div id="gate" class="gate">
+  <form id="gateForm" class="card" autocomplete="on">
+    <div class="row"><b class="badge">TURTO</b><h2 style="margin:0">Trasa vykládky</h2></div>
+    <div>
+      <label class="lbl" for="pw">Heslo</label>
+      <input id="pw" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">
+    </div>
+    <label class="check"><input id="pwKeep" type="checkbox" checked> Pamatovat na tomto zařízení</label>
+    <div id="gateMsg" class="hint err" aria-live="polite"></div>
+    <button class="btn primary" id="gateBtn" type="submit">Odemknout</button>
+  </form>
+</div>
+<header class="bar"><div class="wrap"><b class="badge">TURTO</b><h1>Trasa vykládky</h1><button class="btn sm ghost lockbtn" id="lockBtn" type="button">Zamknout</button></div></header>
+<main class="wrap">
+<div class="app">
+  <div class="top">
+    <p>Vyfoť dodací listy a zvol počet aut. Zastávky se rozdělí tak, aby měl každý vůz body blízko sebe, a seřadí se do nejkratší cesty.</p>
+  </div>
+
+  <div class="col">
+    <section class="card" aria-labelledby="h-cars">
+      <h2 id="h-cars">Auta</h2>
+      <div class="stepper">
+        <button class="btn sq" id="carMinus" type="button" aria-label="Méně aut">−</button>
+        <output id="carCount" class="count" aria-live="polite">2</output>
+        <button class="btn sq" id="carPlus" type="button" aria-label="Více aut">+</button>
+        <div id="carDots" class="dots" aria-hidden="true"></div>
+      </div>
+      <div>
+        <label class="lbl" for="depot">Výchozí bod (sklad)</label>
+        <input id="depot" type="text" autocomplete="off" placeholder="Adresa skladu">
+        <div id="depotStatus" class="hint">Bez výchozího bodu navigace začne od aktuální polohy telefonu.</div>
+      </div>
+      <div class="grid3">
+        <div><label class="lbl" for="start">Odjezd</label><input id="start" type="time" value="07:00"></div>
+        <div><label class="lbl" for="svc">Min / zastávka</label><input id="svc" type="number" inputmode="numeric" min="0" max="240" value="10"></div>
+        <div><label class="lbl" for="speed">Km/h v průměru</label><input id="speed" type="number" inputmode="numeric" min="10" max="110" value="40"></div>
+      </div>
+      <label class="check"><input id="ret" type="checkbox" checked> Vrátit se zpět do skladu</label>
+      <label class="check"><input id="balance" type="checkbox" checked> Rozdělit zastávky rovnoměrně mezi auta</label>
+    </section>
+
+    <section class="card" aria-labelledby="h-stops">
+      <div class="row between">
+        <h2 id="h-stops">Zastávky <span id="stopCount" class="hint"></span></h2>
+        <button class="btn sm ghost" id="clearAll" type="button">Smazat vše</button>
+      </div>
+      <div class="row">
+        <label class="btn primary" for="cam" id="camBtn" role="button">Vyfotit list</label>
+        <label class="btn" for="pick" id="pickBtn" role="button">Vybrat fotky</label>
+        <input class="sr" id="cam" type="file" accept="image/*" capture="environment">
+        <input class="sr" id="pick" type="file" accept="image/*" multiple>
+      </div>
+      <div id="photoHint" class="hint">Fotit stačí část s adresou příjemce, zblízka, ostře a bez odlesků. Čtení probíhá v telefonu, při prvním použití se stahuje čeština (pár MB).</div>
+      <div class="row" style="flex-wrap:nowrap">
+        <input id="manual" type="text" autocomplete="off" placeholder="Přidat adresu ručně" aria-label="Přidat adresu ručně">
+        <button class="btn" id="manualAdd" type="button">Přidat</button>
+      </div>
+      <div id="queue" class="queue" aria-live="polite"></div>
+      <div id="exNote" class="note" hidden>Zatím jsou tu ukázkové zastávky. Zmizí, jakmile přidáš první vlastní adresu.</div>
+      <ul id="stopList" class="stops"></ul>
+    </section>
+
+    <section class="card" aria-labelledby="h-saved">
+      <h2 id="h-saved">Uložené trasy</h2>
+      <div class="row" style="flex-wrap:nowrap">
+        <input id="saveName" type="text" autocomplete="off" placeholder="Název, např. Úterý Praha východ" aria-label="Název uložené trasy">
+        <button class="btn primary" id="saveBtn" type="button">Uložit</button>
+      </div>
+      <div id="saveMsg" class="hint" aria-live="polite"></div>
+      <ul id="savedList" class="saved"></ul>
+      <div id="saveWhere" class="hint"></div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card" aria-labelledby="h-map">
+      <h2 id="h-map">Mapa zastávek</h2>
+      <div id="map" class="map"></div>
+      <div id="legend" class="legend"></div>
+      <div id="mapinfo" class="mapinfo hint">Klepni na zastávku pro detail.</div>
+      <div class="hint">Zastávku, která je na špatném místě, přetáhni na správné. Navigaci otevře Google Maps po potvrzení trasy.</div>
+    </section>
+
+    <section class="card" aria-labelledby="h-routes">
+      <div class="row between">
+        <h2 id="h-routes">Trasy aut</h2>
+        <button class="btn sm" id="confirmAll" type="button" hidden>Potvrdit všechna auta</button>
+      </div>
+      <textarea id="copybox" class="copybox" readonly hidden aria-label="Text ke zkopírování"></textarea>
+      <div id="results"></div>
+      <div class="hint">Časy a kilometry se po chvíli upřesní podle skutečných silnic (OSRM). Do té doby jde o odhad ze vzdušné čáry. Google Maps navádí podle samotných adres.</div>
+    </section>
+  </div>
+</div>
+</main>
+
+<script src="config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+/*LOGIC-START*/
+const ROAD = 1.3;
+const rad = x => x * Math.PI / 180;
+const isNum = v => typeof v === 'number' && isFinite(v);
+const hasPos = s => !!s && isNum(s.lat) && isNum(s.lng);
+const mean = (g, k) => g.reduce((s, p) => s + p[k], 0) / g.length;
+
+function hav(a, b) {
+  const R = 6371, dLa = rad(b.lat - a.lat), dLo = rad(b.lng - a.lng);
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function rng(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function toXY(p, lat0) { return { x: p.lng * Math.cos(rad(lat0)) * 111.32, y: p.lat * 110.57 }; }
+const d2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+
+function assignCap(P, C, cap) {
+  const pairs = [];
+  P.forEach((p, i) => C.forEach((c, j) => pairs.push([d2(p, c), i, j])));
+  pairs.sort((u, v) => u[0] - v[0] || u[1] - v[1] || u[2] - v[2]);
+  const a = new Array(P.length).fill(-1), cnt = new Array(C.length).fill(0);
+  let left = P.length;
+  for (const [, i, j] of pairs) {
+    if (a[i] < 0 && cnt[j] < cap) { a[i] = j; cnt[j]++; if (--left === 0) break; }
+  }
+  for (let j = 0; j < C.length; j++) {
+    if (cnt[j] === 0) {
+      let bi = -1, bd = -1;
+      P.forEach((p, i) => { if (cnt[a[i]] > 1) { const d = d2(p, C[a[i]]); if (d > bd) { bd = d; bi = i; } } });
+      if (bi >= 0) { cnt[a[bi]]--; a[bi] = j; cnt[j]++; }
+    }
+  }
+  return a;
+}
+
+function cluster(P, k, balance, seed) {
+  const n = P.length; k = Math.max(1, Math.min(k, n));
+  if (k === 1) return new Array(n).fill(0);
+  const cap = balance ? Math.ceil(n / k) : n;
+  let best = null, bestSse = Infinity;
+  for (let r = 0; r < 24; r++) {
+    const rnd = rng(seed + r * 7919);
+    const C = [{ x: P[Math.floor(rnd() * n)].x, y: P[Math.floor(rnd() * n)].y }];
+    C[0] = (() => { const p = P[Math.floor(rnd() * n)]; return { x: p.x, y: p.y }; })();
+    while (C.length < k) {
+      const dd = P.map(p => Math.min(...C.map(c => d2(p, c))));
+      const tot = dd.reduce((s, v) => s + v, 0);
+      let idx = Math.floor(rnd() * n);
+      if (tot > 0) { let t = rnd() * tot; idx = 0; while (idx < n - 1 && (t -= dd[idx]) > 0) idx++; }
+      C.push({ x: P[idx].x, y: P[idx].y });
+    }
+    let a = null;
+    for (let it = 0; it < 50; it++) {
+      const na = assignCap(P, C, cap);
+      if (a && na.every((v, i) => v === a[i])) break;
+      a = na;
+      for (let j = 0; j < k; j++) {
+        const m = []; a.forEach((v, i) => { if (v === j) m.push(P[i]); });
+        if (m.length) C[j] = { x: m.reduce((s, p) => s + p.x, 0) / m.length, y: m.reduce((s, p) => s + p.y, 0) / m.length };
+      }
+    }
+    const sse = a.reduce((s, v, i) => s + d2(P[i], C[v]), 0);
+    if (sse < bestSse - 1e-9) { bestSse = sse; best = a; }
+  }
+  return best;
+}
+
+function orderRoute(pts, depot, ret) {
+  const n = pts.length;
+  if (n <= 1) return pts.map((_, i) => i);
+  const cost = seq => {
+    let c = 0, prev = depot || null;
+    for (const i of seq) { if (prev) c += hav(prev, pts[i]); prev = pts[i]; }
+    if (depot && ret) c += hav(prev, depot);
+    return c;
+  };
+  let bestSeq = null, bestCost = Infinity;
+  const starts = depot ? [null] : pts.map((_, i) => i);
+  for (const s of starts) {
+    const left = new Set(pts.map((_, i) => i)); const seq = [];
+    let cur = depot;
+    if (s !== null) { seq.push(s); left.delete(s); cur = pts[s]; }
+    while (left.size) {
+      let bi = -1, bd = Infinity;
+      for (const i of left) { const d = hav(cur, pts[i]); if (d < bd) { bd = d; bi = i; } }
+      seq.push(bi); left.delete(bi); cur = pts[bi];
+    }
+    let c = cost(seq), improved = true;
+    while (improved) {
+      improved = false;
+      for (let i = 0; i < n - 1; i++) for (let j = i + 1; j < n; j++) {
+        const cand = seq.slice(0, i).concat(seq.slice(i, j + 1).reverse(), seq.slice(j + 1));
+        const cc = cost(cand);
+        if (cc < c - 1e-9) { seq.splice(0, n, ...cand); c = cc; improved = true; }
+      }
+    }
+    if (c < bestCost) { bestCost = c; bestSeq = seq.slice(); }
+  }
+  return bestSeq;
+}
+
+function parseHM(s) { const m = /^(\d{1,2}):(\d{2})/.exec(s || ''); return m ? (+m[1] * 60 + +m[2]) : 420; }
+function fmtHM(min) {
+  min = Math.round(min); const m = ((min % 1440) + 1440) % 1440;
+  return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+}
+
+function planRoutes(stops, o) {
+  const valid = stops.filter(hasPos);
+  if (!valid.length) return { cars: [] };
+  const lat0 = mean(valid, 'lat');
+  const P = valid.map(s => toXY(s, lat0));
+  const k = Math.max(1, Math.min(o.cars, valid.length));
+  const a = cluster(P, k, o.balance, 1234);
+  let groups = Array.from({ length: k }, () => []);
+  a.forEach((j, i) => groups[j].push(valid[i]));
+  groups = groups.filter(g => g.length);
+  groups.sort((g, h) => mean(g, 'lng') - mean(h, 'lng'));
+  const depot = hasPos(o.depot) ? o.depot : null;
+  const speed = Math.max(5, +o.speed || 40), svc = Math.max(0, +o.svc || 0), t0 = parseHM(o.start);
+  const ret = !!(o.ret && depot);
+  const cars = groups.map((g, idx) => {
+    const ord = orderRoute(g, depot, ret);
+    let t = t0, prev = depot, km = 0;
+    const items = ord.map(i => {
+      const s = g[i];
+      const leg = prev ? hav(prev, s) * ROAD : 0;
+      const eta = t + leg / speed * 60, etd = eta + svc;
+      t = etd; km += leg; prev = s;
+      return { s, leg, eta, etd };
+    });
+    let back = 0;
+    if (ret) { back = hav(prev, depot) * ROAD; km += back; t += back / speed * 60; }
+    return { idx, items, km, back, start: t0, end: t, ret };
+  });
+  return { cars };
+}
+
+function gmapsLinks(car, depotText) {
+  const pts = car.items.map(x => x.s.address);
+  let cur = true;
+  if (depotText) { pts.unshift(depotText); cur = false; if (car.ret) pts.push(depotText); }
+  const urls = [], last = pts.length - 1;
+  let o = cur ? -1 : 0;
+  for (;;) {
+    const e = Math.min(last, o + 10);
+    const q = new URLSearchParams({ api: '1', travelmode: 'driving' });
+    if (o >= 0) q.set('origin', pts[o]);
+    q.set('destination', pts[e]);
+    const w = pts.slice(o + 1, e);
+    if (w.length) q.set('waypoints', w.join('|'));
+    urls.push('https://www.google.com/maps/dir/?' + q.toString());
+    if (e >= last) break;
+    o = e;
+  }
+  return urls;
+}
+/*LOGIC-END*/
+
+(function () {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const KEY = 'trasa-vykladky-v1';
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const pl = (n, a, b, c) => n === 1 ? a : (n >= 2 && n <= 4 ? b : c);
+  const kmFmt = n => n.toFixed(1).replace('.', ',') + ' km';
+  const norm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+  const EXAMPLES = [
+    ['Stavebniny Žebrák', 'Žebrák', 49.8780, 13.9040],
+    ['Sklad Zdice', 'Zdice', 49.9040, 13.9750],
+    ['Truhlářství Králův Dvůr', 'Králův Dvůr', 49.9500, 14.0400],
+    ['Bytové družstvo Beroun', 'Beroun, centrum', 49.9638, 14.0720],
+    ['Montáže Beroun-Závodí', 'Beroun, Závodí', 49.9700, 14.0600],
+    ['Prodejna Hořovice', 'Hořovice, centrum', 49.8365, 13.9085],
+    ['Dílna Hořovice', 'Hořovice, Jiráskova', 49.8340, 13.9020],
+    ['Pila Zdice', 'Zdice, průmyslová zóna', 49.9000, 13.9800]
+  ].map(e => ({ id: uid(), recipient: e[0], address: e[1], ref: '', lat: e[2], lng: e[3], conf: 'high', geo: 'ok', ex: true }));
+
+  const DEPOT = { text: 'Masarykova 234, 268 01 Hořovice', lat: 49.8366, lng: 13.9078 };
+  let S = { cars: 2, depot: Object.assign({}, DEPOT), ret: true, start: '07:00', svc: 10, speed: 40, balance: true, stops: null };
+  try { const raw = localStorage.getItem(KEY); if (raw) { const o = JSON.parse(raw); if (o && typeof o === 'object') S = Object.assign(S, o); } } catch (e) { }
+  if (!S.depot || !S.depot.text) S.depot = Object.assign({}, DEPOT);
+  if (!Array.isArray(S.stops) || !S.stops.length) S.stops = EXAMPLES;
+  S.stops.forEach(s => { if (s.geo === 'work') s.geo = hasPos(s) ? 'ok' : 'fail'; });
+  S.cars = Math.max(1, Math.min(8, +S.cars || 2));
+
+  const UI = { confirmed: {}, selected: null, editing: null, queue: [], sample: null, canImg: false, plan: { cars: [] }, ready: null, clearArm: false };
+
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
+  const dep = () => hasPos(S.depot) ? S.depot : null;
+
+  /* ---------- OCR a poloha adres (v prohlížeči) ---------- */
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  function renderCaps() {
+    if (!window.Tesseract) {
+      const h = $('photoHint'); h.className = 'hint warn';
+      h.textContent = 'Čtení fotek se nenačetlo. Zkontroluj připojení k internetu, nebo zadej adresy ručně.';
+    }
+  }
+  const num = v => typeof v === 'string' ? parseFloat(v.replace(',', '.')) : v;
+  function okPos(lat, lng) {
+    lat = num(lat); lng = num(lng);
+    return isNum(lat) && isNum(lng) && lat > 34 && lat < 72 && lng > -25 && lng < 45 ? { lat, lng } : null;
+  }
+  function parseCoords(t) {
+    const m = /^(-?\d{1,2}\.\d+)\s*[,;]\s*(-?\d{1,3}\.\d+)$/.exec(String(t).trim());
+    return m ? okPos(+m[1], +m[2]) : null;
+  }
+
+  const GEO_GAP = 1100; let geoLast = 0, geoChain = Promise.resolve();
+  async function nominatim(q) {
+    const wait = Math.max(0, GEO_GAP - (Date.now() - geoLast)); if (wait) await sleep(wait);
+    geoLast = Date.now();
+    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=1&countrycodes=cz,sk&accept-language=cs&q=' + encodeURIComponent(q);
+    const r = await fetch(url);
+    if (!r.ok) throw { code: 'http' };
+    const a = await r.json();
+    return Array.isArray(a) && a.length ? a[0] : null;
+  }
+  function geocode(text) {
+    const c = parseCoords(text);
+    if (c) return Promise.resolve({ lat: c.lat, lng: c.lng, conf: 'high' });
+    const run = async () => {
+      const clean = String(text).replace(/\s+/g, ' ').trim();
+      const tries = [clean];
+      const noPsc = clean.replace(/\b\d{3}\s?\d{2}\b/, '').replace(/\s*,\s*,/g, ',').replace(/\s+/g, ' ').trim();
+      if (noPsc && noPsc !== clean) tries.push(noPsc);
+      const tail = clean.split(',').pop().replace(/\b\d{3}\s?\d{2}\b/, '').trim();
+      if (tail && tail !== clean && tail !== noPsc) tries.push(tail);
+      for (let i = 0; i < tries.length; i++) {
+        const hit = await nominatim(tries[i]);
+        const p = hit && okPos(hit.lat, hit.lon);
+        if (p) {
+          const ad = hit.address || {};
+          const conf = (i === tries.length - 1 && tries.length > 1) ? 'low' : (ad.house_number ? 'high' : 'medium');
+          return { lat: p.lat, lng: p.lng, conf };
+        }
+      }
+      return { lat: null, lng: null, conf: 'low' };
+    };
+    const p = geoChain.then(run, run); geoChain = p.catch(() => { }); return p;
+  }
+
+  async function prepImage(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+      const k = Math.min(1, 2200 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      const x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height);
+      const d = x.getImageData(0, 0, c.width, c.height), px = d.data;
+      for (let i = 0; i < px.length; i += 4) {
+        let g = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+        g = (g - 128) * 1.35 + 136; g = g < 0 ? 0 : g > 255 ? 255 : g;
+        px[i] = px[i + 1] = px[i + 2] = g;
+      }
+      x.putImageData(d, 0, 0);
+      return await new Promise(res => c.toBlob(res, 'image/png'));
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  /* Z přečteného textu vybere adresu s PSČ, nejlépe z okolí slov jako "Místo dodání" nebo "Příjemce". */
+  function parseDelivery(text) {
+    const lines = String(text).split(/\r?\n/).map(l => l.replace(/[|_~=]+/g, ' ').replace(/\s+/g, ' ').trim()).filter(l => l.length > 2);
+    const good = /(m[ií]sto\s+(dod[aá]n[ií]|ur[cč]en[ií]|vykl[aá]dky)|dodac[ií]\s+adres\w*|p[řr][ií]jemce|odb[eě]ratel|adresa\s+dod\w*|dod[aá]n[ií]\s+na)/i;
+    const bad = /(dodavatel|odes[ií]latel|faktura[cč]n|s[ií]dlo|vystavil|pl[aá]tce)/i;
+    const psc = /\b\d{3}\s?\d{2}\b/;
+    let best = null;
+    lines.forEach((l, i) => {
+      if (!psc.test(l)) return;
+      let addr = l, from = i;
+      const before = l.slice(0, l.search(psc)).replace(/[,\s]+$/, '');
+      if (!/\d/.test(before) && i > 0 && /\d/.test(lines[i - 1]) && /[A-Za-zÁ-ž]/.test(lines[i - 1]) && !psc.test(lines[i - 1])) { addr = lines[i - 1] + ', ' + l; from = i - 1; }
+      let score = 0;
+      for (let j = Math.max(0, from - 4); j <= from; j++) { if (good.test(lines[j])) score += 3; if (bad.test(lines[j])) score -= 3; }
+      if (/[A-Za-zÁ-ž]\.?\s\d+/.test(addr.slice(0, addr.search(psc)))) score += 1;
+      if (!best || score > best.score) best = { score, addr, from };
+    });
+    if (!best) return null;
+    let address = best.addr.replace(/[^\p{L}\p{N}\s,./\-]/gu, ' ').replace(/\s+/g, ' ').replace(/\b(\d{3})\s?(\d{2})\b/, '$1 $2').trim();
+    let recipient = '';
+    address = address.replace(good, '').replace(/^[:\s-]+/, '');
+    const parts = address.split(',').map(x => x.trim()).filter(Boolean);
+    if (parts.length > 2 && !/\d/.test(parts[0])) { recipient = parts.shift(); address = parts.join(', '); }
+    for (let j = best.from - 1; j >= Math.max(0, best.from - 3) && !recipient; j--) {
+      const l = lines[j];
+      if (good.test(l)) { const rest = l.replace(good, '').replace(/^[:\s-]+/, '').trim(); if (rest.length > 2 && !/\d{3}/.test(rest)) recipient = rest; if (recipient) break; continue; }
+      if (!/\d/.test(l) && l.length > 3 && !bad.test(l)) { recipient = l; break; }
+    }
+    const rm = /(?:dodac[ií]\s*list|č\.?\s*dokladu|doklad|dl)\D{0,12}(\d{5,12})/i.exec(String(text));
+    return { address, recipient: recipient.slice(0, 60), ref: rm ? rm[1] : '', check: best.score <= 0 };
+  }
+
+  function addStops(list) {
+    if (list.length && S.stops.some(s => s.ex)) S.stops = S.stops.filter(s => !s.ex);
+    const have = new Set(S.stops.map(s => norm(s.address)));
+    const added = [];
+    for (const s of list) { const k = norm(s.address); if (k && !have.has(k)) { have.add(k); S.stops.push(s); added.push(s); } }
+    update();
+    added.filter(s => !hasPos(s)).forEach(geoFor);
+    return added.length;
+  }
+  async function geoFor(stop) {
+    stop.geo = 'work'; renderStops();
+    try {
+      const g = await geocode(stop.address);
+      stop.lat = g.lat; stop.lng = g.lng; stop.conf = g.conf; stop.geo = hasPos(g) ? 'ok' : 'fail';
+    } catch (e) { stop.geo = 'fail'; }
+    update();
+  }
+
+  async function processFiles(files) {
+    files = files.filter(f => f && (!f.type || f.type.startsWith('image/')));
+    if (!files.length) return;
+    const items = files.map(f => ({ id: uid(), label: f.name || 'Fotka', status: 'wait', msg: '', p: 0 }));
+    UI.queue.push(...items); renderQueue();
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i]; it.status = 'work'; renderQueue();
+      try {
+        if (!window.Tesseract) throw { code: 'no_ocr' };
+        const blob = await prepImage(files[i]);
+        const res = await Tesseract.recognize(blob, 'ces', {
+          logger: m => { if (m && m.status === 'recognizing text') { const p = Math.round((m.progress || 0) * 100); if (p !== it.p) { it.p = p; renderQueue(); } } }
+        });
+        const f = parseDelivery(res && res.data ? res.data.text : '');
+        if (!f) { it.status = 'err'; it.msg = 'Nenašel jsem adresu s PSČ. Vyfoť blíž nebo ji zadej ručně.'; }
+        else {
+          const n = addStops([{ id: uid(), recipient: f.recipient, address: f.address, ref: f.ref, lat: null, lng: null, conf: 'medium', geo: 'fail', check: true }]);
+          if (n) { it.status = 'done'; }
+          else { it.status = 'err'; it.msg = 'Tuhle adresu už máš v seznamu.'; }
+        }
+      } catch (e) {
+        it.status = 'err';
+        it.msg = e && e.code === 'no_ocr' ? 'Čtení fotek se nenačetlo, zkontroluj internet.' : 'Fotku se nepodařilo přečíst, zkus jinou.';
+      }
+      renderQueue();
+      if (it.status === 'done') setTimeout(() => { UI.queue = UI.queue.filter(q => q !== it); renderQueue(); }, 2500);
+    }
+  }
+
+  /* ---------- vykreslení ---------- */
+  function renderQueue() {
+    $('queue').innerHTML = UI.queue.map(q => {
+      if (q.status === 'err') return `<div class="q err"><span>${esc(q.label)}: ${esc(q.msg)}</span><button class="btn sm ghost" type="button" data-q="${q.id}">Skrýt</button></div>`;
+      if (q.status === 'done') return `<div class="q"><span>${esc(q.label)}: hotovo</span></div>`;
+      return `<div class="q"><span class="spin"></span><span>${esc(q.label)}: ${q.status === 'work' ? 'čtu adresu… ' + (q.p > 0 ? q.p + ' %' : '') : 'čeká'}</span></div>`;
+    }).join('');
+  }
+
+  function carOfStop() {
+    const m = new Map();
+    UI.plan.cars.forEach(c => c.items.forEach((it, k) => m.set(it.s.id, { car: c.idx, n: k + 1 })));
+    return m;
+  }
+
+  function renderStops() {
+    const m = carOfStop();
+    $('stopCount').textContent = S.stops.length ? '(' + S.stops.length + ')' : '';
+    $('exNote').hidden = !S.stops.some(s => s.ex);
+    $('clearAll').textContent = UI.clearArm ? 'Opravdu smazat?' : 'Smazat vše';
+    $('clearAll').hidden = !S.stops.length;
+    const ul = $('stopList');
+    if (!S.stops.length) { ul.innerHTML = '<li class="hint">Zatím žádné zastávky. Vyfoť dodací list nebo napiš adresu.</li>'; return; }
+    ul.innerHTML = S.stops.map(s => {
+      const p = m.get(s.id);
+      const mk = p ? `<span class="mk" style="--c:var(--c${p.car % 8})">${p.n}</span>` : '<span class="mk off">·</span>';
+      const chips = [];
+      if (s.geo === 'work') chips.push('<span class="chip">hledám polohu…</span>');
+      else if (!hasPos(s)) chips.push('<span class="chip err">bez polohy, do plánu se nezapočítá</span>');
+      else if (s.conf === 'low' || s.conf === 'medium') chips.push('<span class="chip warn">poloha přibližná, ověř na mapě</span>');
+      if (s.check) chips.push('<span class="chip warn">zkontroluj adresu z fotky</span>');
+      if (s.ex) chips.push('<span class="chip">ukázka</span>');
+      if (s.ref) chips.push(`<span class="chip">list ${esc(s.ref)}</span>`);
+      const sel = UI.selected === s.id ? ' sel' : '';
+      if (UI.editing === s.id) {
+        return `<li class="stop${sel}" data-id="${s.id}">${mk}<div><input type="text" id="edit-${s.id}" value="${esc(s.address)}" aria-label="Adresa"></div><div class="acts"><button class="btn sm primary" data-act="save" data-id="${s.id}" type="button">Uložit</button><button class="btn sm" data-act="cancel" data-id="${s.id}" type="button">Zpět</button></div></li>`;
+      }
+      return `<li class="stop${sel}" data-id="${s.id}">${mk}<div>${s.recipient ? `<div class="rec">${esc(s.recipient)}</div>` : ''}<div class="addr">${esc(s.address)}</div>${chips.length ? `<div class="chips">${chips.join('')}</div>` : ''}</div><div class="acts"><button class="btn sm ghost" data-act="edit" data-id="${s.id}" type="button" aria-label="Upravit adresu">Upravit</button><button class="btn sm ghost" data-act="del" data-id="${s.id}" type="button" aria-label="Smazat zastávku">Smazat</button></div></li>`;
+    }).join('');
+  }
+
+  function sig(car) { return car.items.map(x => x.s.id).join(','); }
+  const isConf = car => UI.confirmed[car.idx] === sig(car);
+
+  function carText(car) {
+    const lines = [`Auto ${car.idx + 1}: ${fmtHM(car.start)} až ${fmtHM(car.end)}, ${kmFmt(car.km)}`];
+    car.items.forEach((it, k) => lines.push(`${k + 1}. ${fmtHM(it.eta)} ${[it.s.recipient, it.s.address].filter(Boolean).join(', ')}`));
+    if (car.ret && S.depot.text) lines.push(`Zpět: ${S.depot.text}`);
+    return lines.join('\n');
+  }
+
+  function renderResults() {
+    const cars = UI.plan.cars, el = $('results');
+    $('confirmAll').hidden = !(cars.length > 1 && cars.some(c => !isConf(c)));
+    if (!cars.length) { el.innerHTML = '<p class="hint">Přidej aspoň jednu zastávku s polohou a tady se objeví trasy aut.</p>'; return; }
+    const d = dep();
+    el.innerHTML = cars.map((c, ci) => {
+      const conf = isConf(c);
+      const rows = c.items.map((it, k) => `<li><button class="rt${UI.selected === it.s.id ? ' sel' : ''}" type="button" data-act="sel" data-id="${it.s.id}"><span class="mk" style="--c:var(--c${c.idx % 8})">${k + 1}</span><span class="t">${fmtHM(it.eta)}</span><span class="a">${it.s.recipient ? esc(it.s.recipient) : esc(it.s.address)}<small>${it.s.recipient ? esc(it.s.address) : ''}</small></span><span class="k">${k === 0 && !d ? 'start' : '+' + kmFmt(it.leg)}</span></button></li>`).join('');
+      const back = c.ret ? `<li><div class="rt static"><span class="mk depot">S</span><span class="t">${fmtHM(c.end)}</span><span class="a">Zpět do skladu<small>${esc(S.depot.text)}</small></span><span class="k">+${kmFmt(c.back)}</span></div></li>` : '';
+      let foot;
+      if (!conf) {
+        foot = `<div class="carfoot"><button class="btn primary" type="button" data-act="confirm" data-car="${c.idx}">Potvrdit trasu</button><span class="hint">Po potvrzení se objeví odkaz do Google Maps.</span></div>`;
+      } else {
+        const urls = gmapsLinks(c, d ? S.depot.text : '');
+        const links = urls.map((u, i) => `<a class="btn primary" href="${esc(u)}" target="_blank" rel="noopener">Otevřít v Google Maps${urls.length > 1 ? ' – část ' + (i + 1) : ''}</a>`).join('');
+        foot = `<div class="carfoot">${links}<button class="btn" type="button" data-act="copy" data-car="${c.idx}">Kopírovat seznam</button><button class="btn ghost" type="button" data-act="unconfirm" data-car="${c.idx}">Změnit</button></div>${urls.length > 1 ? '<div class="hint">Google Maps bere nejvýš 9 mezizastávek najednou, proto je trasa rozdělená na části. Další část začíná tam, kde končí předchozí.</div>' : ''}${d ? '' : '<div class="hint">Navigace začne od aktuální polohy telefonu a pojede zastávky v tomto pořadí.</div>'}`;
+      }
+      return `${ci ? '<hr class="sep">' : ''}<div class="car"><div class="carhead"><span class="dot" style="--c:var(--c${c.idx % 8})"></span><h3 class="carname">Auto ${c.idx + 1}</h3><span class="metrics">${c.items.length} ${pl(c.items.length, 'zastávka', 'zastávky', 'zastávek')} · ${kmFmt(c.km)} · ${fmtHM(c.start)} až ${fmtHM(c.end)}</span></div><ul class="route">${rows}${back}</ul>${foot}</div>`;
+    }).join('');
+  }
+
+  /* ---------- mapa (Leaflet + OpenStreetMap) a silnice (OSRM) ---------- */
+  let LM = null, LL = null, fitKey = '', lastSel = null;
+  const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || '#2563eb';
+  function initMap() {
+    if (LM) return true;
+    if (!window.L) return false;
+    LM = L.map('map', { zoomControl: true }).setView([49.84, 13.91], 9);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© přispěvatelé <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(LM);
+    LL = L.layerGroup().addTo(LM);
+    return true;
+  }
+  const pin = (label, col, on) => L.divIcon({ className: '', html: `<div class="pin${on ? ' on' : ''}" style="background:${col}">${label}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] });
+
+  function renderMap() {
+    renderLegend();
+    if (!initMap()) { $('map').innerHTML = '<div class="empty">Mapa se nenačetla. Zkontroluj připojení k internetu.</div>'; return; }
+    LL.clearLayers();
+    const d = dep(), all = [];
+    UI.plan.cars.forEach(c => {
+      const col = cssVar('--c' + (c.idx % 8));
+      const base = (d ? [d] : []).concat(c.items.map(x => x.s)).concat(c.ret && d ? [d] : []).map(p => [p.lat, p.lng]);
+      L.polyline(c.geom || base, { color: col, weight: 4, opacity: 0.85, dashArray: c.geom ? null : '6 8' }).addTo(LL);
+      c.items.forEach((it, k) => {
+        const on = UI.selected === it.s.id;
+        const m = L.marker([it.s.lat, it.s.lng], { icon: pin(k + 1, col, on), draggable: true, zIndexOffset: on ? 1000 : 0 }).addTo(LL);
+        m.bindTooltip(esc(`Auto ${c.idx + 1}, ${k + 1}. ${it.s.recipient || it.s.address}`));
+        m.on('click', () => select(it.s.id));
+        m.on('dragend', ev => {
+          const ll = ev.target.getLatLng(), st = S.stops.find(x => x.id === it.s.id);
+          if (st) { st.lat = +ll.lat.toFixed(6); st.lng = +ll.lng.toFixed(6); st.conf = 'high'; st.check = false; update(); }
+        });
+        all.push([it.s.lat, it.s.lng]);
+      });
+    });
+    if (d) {
+      L.marker([d.lat, d.lng], { icon: L.divIcon({ className: '', html: '<div class="pin depot">S</div>', iconSize: [30, 30], iconAnchor: [15, 15] }), interactive: false }).addTo(LL);
+      all.push([d.lat, d.lng]);
+    }
+    const key = S.stops.filter(hasPos).map(s => s.id).join(',') + (d ? '|d' : '') + '|' + S.cars;
+    LM.invalidateSize();
+    if (all.length && key !== fitKey) { fitKey = key; LM.fitBounds(all, { padding: [40, 40], maxZoom: 15 }); }
+    else if (UI.selected && UI.selected !== lastSel) { const s = S.stops.find(x => x.id === UI.selected); if (s && hasPos(s)) LM.panTo([s.lat, s.lng]); }
+    lastSel = UI.selected;
+  }
+
+  /* Skutečné silnice a časy z OSRM; do doby načtení se počítá odhad ze vzdušné čáry. */
+  const ROADS = {}; let roadTimer = null;
+  const roadKey = c => (hasPos(S.depot) ? S.depot.lat.toFixed(5) + ',' + S.depot.lng.toFixed(5) : 'n') + (c.ret ? 'r' : 'x') + ':' + c.items.map(x => x.s.lat.toFixed(5) + ',' + x.s.lng.toFixed(5)).join('|');
+  function carPoints(c) {
+    const d = dep();
+    return (d ? [d] : []).concat(c.items.map(x => x.s)).concat(c.ret && d ? [d] : []);
+  }
+  function applyRoads() {
+    const d = dep(); let need = false;
+    UI.plan.cars.forEach(c => {
+      const r = ROADS[roadKey(c)];
+      if (!r) { need = true; return; }
+      if (r.fail) return;
+      const svc = Math.max(0, +S.svc || 0);
+      let t = c.start, li = 0, km = 0;
+      c.items.forEach((it, k) => {
+        let dist = 0, dur = 0;
+        if (d || k > 0) { const lg = r.legs[li++]; if (lg) { dist = lg.distance / 1000; dur = lg.duration / 60; } }
+        it.leg = dist; it.eta = t + dur; it.etd = it.eta + svc; t = it.etd; km += dist;
+      });
+      if (c.ret) { const lg = r.legs[li++]; if (lg) { c.back = lg.distance / 1000; km += c.back; t += lg.duration / 60; } }
+      c.km = km; c.end = t; c.geom = r.geom;
+    });
+    if (need) { clearTimeout(roadTimer); roadTimer = setTimeout(fetchRoads, 700); }
+  }
+  async function fetchRoads() {
+    let got = false;
+    for (const c of UI.plan.cars) {
+      const key = roadKey(c); if (ROADS[key]) continue;
+      const pts = carPoints(c);
+      if (pts.length < 2) { ROADS[key] = { fail: true }; continue; }
+      try {
+        const coords = pts.map(p => p.lng.toFixed(6) + ',' + p.lat.toFixed(6)).join(';');
+        const r = await fetch('https://router.project-osrm.org/route/v1/driving/' + coords + '?overview=full&geometries=geojson&steps=false');
+        const j = await r.json();
+        const rt = j && j.routes && j.routes[0];
+        if (!rt) throw new Error('no route');
+        ROADS[key] = { geom: rt.geometry.coordinates.map(p => [p[1], p[0]]), legs: rt.legs.map(l => ({ distance: l.distance, duration: l.duration })) };
+        got = true;
+      } catch (e) { ROADS[key] = { fail: true }; }
+    }
+    if (got) update();
+  }
+
+  function renderLegend() {
+    const cars = UI.plan.cars, d = dep();
+    $('legend').innerHTML = cars.map(c => `<span><span class="dot" style="--c:var(--c${c.idx % 8})"></span>Auto ${c.idx + 1} (${c.items.length})</span>`).join('') + (d ? '<span><span class="mk depot" style="width:14px;height:14px;font-size:9px">S</span>Sklad</span>' : '');
+  }
+
+  function renderInfo() {
+    const el = $('mapinfo');
+    if (!UI.selected) { el.className = 'mapinfo hint'; el.textContent = 'Klepni na zastávku pro detail.'; return; }
+    for (const c of UI.plan.cars) {
+      const k = c.items.findIndex(x => x.s.id === UI.selected);
+      if (k >= 0) {
+        const it = c.items[k];
+        el.className = 'mapinfo';
+        el.innerHTML = `<b>Auto ${c.idx + 1}, zastávka ${k + 1}</b> · příjezd ${fmtHM(it.eta)}<br>${it.s.recipient ? esc(it.s.recipient) + ', ' : ''}${esc(it.s.address)}`;
+        return;
+      }
+    }
+    el.className = 'mapinfo hint'; el.textContent = 'Tahle zastávka nemá polohu.';
+  }
+
+  function renderControls() {
+    $('carCount').textContent = S.cars;
+    $('carDots').innerHTML = Array.from({ length: S.cars }, (_, i) => `<span class="dot" style="--c:var(--c${i})"></span>`).join('');
+    $('carMinus').disabled = S.cars <= 1; $('carPlus').disabled = S.cars >= 8;
+  }
+
+  function renderDepotStatus() {
+    const e = $('depotStatus');
+    if (!S.depot.text) { e.className = 'hint'; e.textContent = 'Bez výchozího bodu navigace začne od aktuální polohy telefonu.'; }
+    else if (S.depot.geo === 'work') { e.className = 'hint'; e.textContent = 'Hledám polohu skladu…'; }
+    else if (hasPos(S.depot)) { e.className = 'hint ok'; e.textContent = 'Poloha skladu nalezena.'; }
+    else { e.className = 'hint err'; e.textContent = 'Polohu skladu se nepodařilo určit, trasa se plánuje bez něj.'; }
+  }
+
+  function update() {
+    UI.plan = planRoutes(S.stops, { cars: S.cars, depot: S.depot, ret: S.ret, start: S.start, svc: S.svc, speed: S.speed, balance: S.balance });
+    applyRoads();
+    renderControls(); renderStops(); renderMap(); renderInfo(); renderResults(); renderDepotStatus();
+    save();
+  }
+
+  /* ---------- události ---------- */
+  function select(id) { UI.selected = UI.selected === id ? null : id; renderStops(); renderMap(); renderInfo(); renderResults(); }
+
+  $('carMinus').onclick = () => { S.cars = Math.max(1, S.cars - 1); update(); };
+  $('carPlus').onclick = () => { S.cars = Math.min(8, S.cars + 1); update(); };
+  $('start').oninput = e => { S.start = e.target.value || '07:00'; update(); };
+  $('svc').oninput = e => { S.svc = Math.max(0, Math.min(240, parseInt(e.target.value, 10) || 0)); update(); };
+  $('speed').oninput = e => { const v = parseInt(e.target.value, 10); if (v >= 10) { S.speed = Math.min(110, v); update(); } };
+  $('ret').onchange = e => { S.ret = e.target.checked; update(); };
+  $('balance').onchange = e => { S.balance = e.target.checked; update(); };
+
+  $('depot').onchange = async e => {
+    const t = e.target.value.trim();
+    S.depot = { text: t, lat: null, lng: null };
+    if (!t) { update(); return; }
+    S.depot.geo = 'work'; update();
+    try { const g = await geocode(t); if (S.depot.text === t) { S.depot.lat = g.lat; S.depot.lng = g.lng; } } catch (er) { }
+    if (S.depot.text === t) S.depot.geo = hasPos(S.depot) ? 'ok' : 'fail';
+    update();
+  };
+
+  async function addManual() {
+    const v = $('manual').value.trim(); if (!v) return;
+    $('manual').value = '';
+    const c = parseCoords(v);
+    addStops([{ id: uid(), recipient: '', address: v, ref: '', lat: c ? c.lat : null, lng: c ? c.lng : null, conf: 'high', geo: c ? 'ok' : 'fail' }]);
+  }
+  $('manualAdd').onclick = addManual;
+  $('manual').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addManual(); } };
+
+  ['cam', 'pick'].forEach(id => {
+    $(id).onchange = e => { const f = Array.from(e.target.files || []); e.target.value = ''; processFiles(f); };
+  });
+  $('camBtn').onkeydown = $('pickBtn').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } };
+  $('camBtn').tabIndex = 0; $('pickBtn').tabIndex = 0;
+
+  $('queue').onclick = e => { const b = e.target.closest('[data-q]'); if (b) { UI.queue = UI.queue.filter(q => q.id !== b.dataset.q); renderQueue(); } };
+
+  $('clearAll').onclick = () => {
+    if (!UI.clearArm) { UI.clearArm = true; renderStops(); setTimeout(() => { UI.clearArm = false; renderStops(); }, 3500); return; }
+    UI.clearArm = false; S.stops = []; UI.selected = null; UI.editing = null; update();
+  };
+
+  $('stopList').onclick = e => {
+    const b = e.target.closest('[data-act]'); const li = e.target.closest('.stop');
+    if (!b) { if (li && UI.editing !== li.dataset.id) select(li.dataset.id); return; }
+    const id = b.dataset.id, s = S.stops.find(x => x.id === id);
+    if (b.dataset.act === 'del') { S.stops = S.stops.filter(x => x.id !== id); if (UI.selected === id) UI.selected = null; update(); }
+    else if (b.dataset.act === 'edit') { UI.editing = id; renderStops(); const i = $('edit-' + id); if (i) { i.focus(); i.select(); } }
+    else if (b.dataset.act === 'cancel') { UI.editing = null; renderStops(); }
+    else if (b.dataset.act === 'save' && s) {
+      const v = ($('edit-' + id).value || '').trim(); UI.editing = null;
+      if (v && v !== s.address) { s.address = v; s.ex = false; s.check = false; s.lat = null; s.lng = null; const c = parseCoords(v); if (c) { s.lat = c.lat; s.lng = c.lng; s.geo = 'ok'; s.conf = 'high'; update(); } else geoFor(s); }
+      else renderStops();
+    }
+  };
+  $('stopList').onkeydown = e => {
+    if (e.target.matches('input') && e.key === 'Enter') { const b = e.target.closest('.stop').querySelector('[data-act="save"]'); if (b) b.click(); }
+    if (e.target.matches('input') && e.key === 'Escape') { UI.editing = null; renderStops(); }
+  };
+
+  $('map').onclick = e => { const g = e.target.closest('g[data-id]'); if (g) select(g.dataset.id); };
+
+  function showCopy(text, btn) {
+    const done = () => { if (btn) { const o = btn.textContent; btn.textContent = 'Zkopírováno'; setTimeout(() => { btn.textContent = o; }, 1800); } };
+    const fallback = () => { const t = $('copybox'); t.hidden = false; t.value = text; t.focus(); t.select(); t.scrollIntoView({ block: 'center' }); };
+    try { navigator.clipboard.writeText(text).then(done, fallback); } catch (er) { fallback(); }
+  }
+
+  $('results').onclick = e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const act = b.dataset.act;
+    if (act === 'sel') { select(b.dataset.id); return; }
+    const car = UI.plan.cars.find(c => c.idx === +b.dataset.car); if (!car) return;
+    if (act === 'confirm') { UI.confirmed[car.idx] = sig(car); renderResults(); }
+    else if (act === 'unconfirm') { delete UI.confirmed[car.idx]; renderResults(); }
+    else if (act === 'copy') { showCopy(carText(car), b); }
+  };
+  $('confirmAll').onclick = () => { UI.plan.cars.forEach(c => { UI.confirmed[c.idx] = sig(c); }); renderResults(); $('confirmAll').hidden = true; };
+
+  /* ---------- uložené trasy ---------- */
+  const LKEY = 'trasa-vykladky-saved-v1';
+  const SV = { items: [], cloud: false, offline: false, armed: null, timer: null };
+  const lsRead = () => { try { const a = JSON.parse(localStorage.getItem(LKEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  const lsWrite = a => { try { localStorage.setItem(LKEY, JSON.stringify(a)); return true; } catch (e) { return false; } };
+  const saveMsg = (t, cls) => { const e = $('saveMsg'); e.textContent = t; e.className = 'hint' + (cls ? ' ' + cls : ''); };
+
+  function renderSaved() {
+    const ul = $('savedList');
+    $('saveWhere').textContent = SV.cloud ? (SV.offline ? 'Server teď neodpovídá, zobrazuji poslední známý stav. Zkus to za chvíli.' : 'Uloženo na serveru, zašifrované heslem. Najdeš je na každém zařízení po zadání hesla.') : 'Uloženo jen v tomto prohlížeči. Na jiném zařízení tu nebudou, dokud nenastavíš server (viz návod).';
+    if (!SV.items.length) { ul.innerHTML = '<li class="hint">Zatím nic uloženého. Název dej třeba podle dne nebo oblasti.</li>'; return; }
+    ul.innerHTML = SV.items.map(r => {
+      const n = (r.stops || []).length, d = new Date(r.savedAt || 0);
+      const when = isFinite(d) ? d.toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+      const arm = SV.armed === r.id;
+      return `<li class="sv"><div><b>${esc(r.name)}</b><small>${n} ${pl(n, 'zastávka', 'zastávky', 'zastávek')} · ${r.cars || 1} ${pl(r.cars || 1, 'auto', 'auta', 'aut')} · ${esc(when)}</small></div><div class="acts"><button class="btn sm" type="button" data-sv="load" data-id="${esc(r.id)}">Načíst</button><button class="btn sm ghost" type="button" data-sv="del" data-id="${esc(r.id)}">${arm ? 'Opravdu smazat?' : 'Smazat'}</button></div></li>`;
+    }).join('');
+  }
+
+  async function saveRoute() {
+    if (!S.stops.length) { saveMsg('Nejdřív přidej nějaké zastávky.', 'warn'); return; }
+    const d = new Date();
+    const name = $('saveName').value.trim() || `Trasa ${d.getDate()}. ${d.getMonth() + 1}. (${S.cars} ${pl(S.cars, 'auto', 'auta', 'aut')})`;
+    const same = SV.items.find(r => norm(r.name) === norm(name));
+    const id = same ? same.id : 'r' + Date.now().toString(36) + uid();
+    const rec = JSON.parse(JSON.stringify({
+      kind: 'route', name, savedAt: Date.now(), cars: S.cars, ret: S.ret, start: S.start, svc: S.svc, speed: S.speed, balance: S.balance,
+      depot: { text: S.depot.text || '', lat: hasPos(S.depot) ? S.depot.lat : null, lng: hasPos(S.depot) ? S.depot.lng : null },
+      stops: S.stops.map(s => ({ id: s.id, recipient: s.recipient || '', address: s.address, ref: s.ref || '', lat: hasPos(s) ? s.lat : null, lng: hasPos(s) ? s.lng : null, conf: s.conf || 'medium', ex: !!s.ex }))
+    }));
+    $('saveBtn').disabled = true;
+    try {
+      if (SV.cloud) { await remoteSave(id, await encrypt(rec)); await refreshSaved(); }
+      else {
+        const arr = SV.items.filter(r => r.id !== id); arr.unshift(Object.assign({ id }, rec));
+        if (!lsWrite(arr)) throw new Error('ls');
+        SV.items = arr;
+      }
+      saveMsg(same ? `Trasa „${name}“ je přepsaná.` : `Trasa „${name}“ je uložená.`, 'ok');
+      $('saveName').value = '';
+      renderSaved();
+    } catch (e) {
+      saveMsg('Uložení se nepovedlo. Zkus to znovu.', 'err');
+    }
+    $('saveBtn').disabled = false;
+  }
+
+  function loadRoute(r) {
+    S.cars = Math.max(1, Math.min(8, +r.cars || 2)); S.ret = !!r.ret; S.start = r.start || '07:00';
+    S.svc = +r.svc || 0; S.speed = +r.speed || 40; S.balance = r.balance !== false;
+    const dp = r.depot || {};
+    S.depot = { text: dp.text || '', lat: isNum(dp.lat) ? dp.lat : null, lng: isNum(dp.lng) ? dp.lng : null };
+    if (S.depot.text && !hasPos(S.depot)) S.depot.geo = 'fail';
+    S.stops = (r.stops || []).map(s => Object.assign({}, s, { geo: hasPos(s) ? 'ok' : 'fail' }));
+    UI.confirmed = {}; UI.selected = null; UI.editing = null;
+    $('depot').value = S.depot.text; $('start').value = S.start; $('svc').value = S.svc; $('speed').value = S.speed;
+    $('ret').checked = S.ret; $('balance').checked = S.balance;
+    update();
+    saveMsg(`Načteno: ${r.name}. Zbývá potvrdit trasy jednotlivých aut.`, 'ok');
+  }
+
+  $('saveBtn').onclick = saveRoute;
+  $('saveName').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); saveRoute(); } };
+  $('savedList').onclick = async e => {
+    const b = e.target.closest('[data-sv]'); if (!b) return;
+    const id = b.dataset.id, r = SV.items.find(x => x.id === id); if (!r) return;
+    if (b.dataset.sv === 'load') { loadRoute(r); return; }
+    if (SV.armed !== id) { SV.armed = id; renderSaved(); setTimeout(() => { if (SV.armed === id) { SV.armed = null; renderSaved(); } }, 3500); return; }
+    SV.armed = null;
+    try {
+      if (SV.cloud) { await remoteDelete(id); await refreshSaved(); }
+      else { SV.items = SV.items.filter(x => x.id !== id); lsWrite(SV.items); }
+      saveMsg('Smazáno.', '');
+    } catch (er) { saveMsg('Smazání se nepovedlo.', 'err'); }
+    renderSaved();
+  };
+
+  /* ---------- heslo a ukládání na server ---------- */
+  const CFG = window.TRASA_CONFIG || {};
+  const PASS_SALT = 'trasa-turto-v1', PASS_HASH = 'b94a87ef1794ece1e32d231634d393e67d19c69d690b6f0dd98213d9ab4bbbb8';
+  const te = new TextEncoder();
+  const hex = b => Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
+  const b64 = b => btoa(String.fromCharCode.apply(null, Array.from(new Uint8Array(b))));
+  const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+  let CKEY = null;
+  async function kdf(pass, tag) {
+    const k = await crypto.subtle.importKey('raw', te.encode(pass), 'PBKDF2', false, ['deriveBits']);
+    return crypto.subtle.deriveBits({ name: 'PBKDF2', salt: te.encode(PASS_SALT + ':' + tag), iterations: 200000, hash: 'SHA-256' }, k, 256);
+  }
+  async function encrypt(obj) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, CKEY, te.encode(JSON.stringify(obj)));
+    return b64(iv) + '.' + b64(ct);
+  }
+  async function decrypt(str) {
+    const [a, b] = String(str).split('.');
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(a) }, CKEY, unb64(b));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+  const base = () => String(CFG.url || '').replace(/\/+$/, '') + '/rest/v1/trasa_routes';
+  const hdr = extra => Object.assign({ apikey: CFG.key, Authorization: 'Bearer ' + CFG.key, 'Content-Type': 'application/json' }, extra || {});
+  async function remoteList() {
+    const r = await fetch(base() + '?select=id,data,updated_at&order=updated_at.desc', { headers: hdr() });
+    if (!r.ok) throw new Error('http ' + r.status);
+    return r.json();
+  }
+  async function remoteSave(id, data) {
+    const r = await fetch(base(), { method: 'POST', headers: hdr({ Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify([{ id, data, updated_at: new Date().toISOString() }]) });
+    if (!r.ok) throw new Error('http ' + r.status);
+  }
+  async function remoteDelete(id) {
+    const r = await fetch(base() + '?id=eq.' + encodeURIComponent(id), { method: 'DELETE', headers: hdr({ Prefer: 'return=minimal' }) });
+    if (!r.ok) throw new Error('http ' + r.status);
+  }
+  async function refreshSaved() {
+    if (!SV.cloud || !CKEY) return;
+    try {
+      const rows = await remoteList(), out = [];
+      for (const r of rows) { try { const o = await decrypt(r.data); if (o && o.name) out.push(Object.assign({ id: r.id }, o)); } catch (e) { } }
+      out.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+      SV.items = out; SV.offline = false;
+    } catch (e) { SV.offline = true; }
+    renderSaved();
+  }
+  async function unlock(pass, keep) {
+    if (!(window.crypto && crypto.subtle)) throw { code: 'nocrypto' };
+    if (hex(await kdf(pass, 'check')) !== PASS_HASH) return false;
+    CKEY = await crypto.subtle.importKey('raw', await kdf(pass, 'data'), 'AES-GCM', false, ['encrypt', 'decrypt']);
+    try { if (keep) localStorage.setItem('trasa-pw', pass); else localStorage.removeItem('trasa-pw'); } catch (e) { }
+    $('gate').hidden = true;
+    SV.cloud = !!(CFG.url && CFG.key);
+    SV.items = lsRead(); renderSaved();
+    clearInterval(SV.timer);
+    if (SV.cloud) { refreshSaved(); SV.timer = setInterval(refreshSaved, 30000); }
+    return true;
+  }
+  $('gateForm').onsubmit = async e => {
+    e.preventDefault();
+    const m = $('gateMsg'); m.textContent = ''; $('gateBtn').disabled = true;
+    try {
+      const ok = await unlock($('pw').value, $('pwKeep').checked);
+      if (!ok) { m.textContent = 'Heslo nesedí.'; $('pw').select(); } else { $('pw').value = ''; }
+    } catch (er) { m.textContent = er && er.code === 'nocrypto' ? 'Prohlížeč nepodporuje šifrování. Otevři stránku přes https.' : 'Odemknutí se nepovedlo.'; }
+    $('gateBtn').disabled = false;
+  };
+  $('lockBtn').onclick = () => {
+    try { localStorage.removeItem('trasa-pw'); } catch (e) { }
+    CKEY = null; SV.items = []; clearInterval(SV.timer); renderSaved();
+    $('gate').hidden = false; $('pw').focus();
+  };
+  (async () => {
+    let p = null; try { p = localStorage.getItem('trasa-pw'); } catch (e) { }
+    if (p) { try { if (await unlock(p, true)) return; } catch (e) { } try { localStorage.removeItem('trasa-pw'); } catch (e) { } }
+  })();
+
+  $('depot').value = S.depot.text || '';
+  $('start').value = S.start; $('svc').value = S.svc; $('speed').value = S.speed;
+  $('ret').checked = !!S.ret; $('balance').checked = !!S.balance;
+  if (S.depot.text && !hasPos(S.depot)) S.depot.geo = 'fail';
+  renderCaps();
+  update();
+
+  window.addEventListener('resize', () => { if (LM) LM.invalidateSize(); });
+})();
+</script>
+</body>
+</html>
