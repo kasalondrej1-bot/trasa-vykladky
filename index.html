@@ -144,6 +144,7 @@ input[type=text],input[type=time],input[type=number]{
 .rt.static{cursor:default}
 .carfoot{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
 .copybox{width:100%; min-height:110px; font:14px/1.4 var(--f-body); color:var(--fg); background:var(--in); border:1px solid var(--line); border-radius:8px; padding:10px}
+.addrow{display:grid; gap:8px}
 .saved{list-style:none; margin:0; padding:0}
 .sv{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 10px; padding:10px 0; border-top:1px solid var(--line); align-items:center}
 .sv:first-child{border-top:0}
@@ -209,13 +210,22 @@ input[type=text],input[type=time],input[type=number]{
         <input class="sr" id="pick" type="file" accept="image/*" multiple>
       </div>
       <div id="photoHint" class="hint">Fotit stačí část s adresou příjemce, zblízka, ostře a bez odlesků. Čtení probíhá v telefonu, při prvním použití se stahuje čeština (pár MB).</div>
-      <div class="row" style="flex-wrap:nowrap">
-        <input id="manual" type="text" autocomplete="off" placeholder="Přidat adresu ručně" aria-label="Přidat adresu ručně">
-        <button class="btn" id="manualAdd" type="button">Přidat</button>
+      <div class="addrow">
+        <input id="manualFirm" type="text" autocomplete="off" placeholder="Firma (pro koho to je)" aria-label="Firma, pro kterou je zastávka">
+        <input id="manual" type="text" autocomplete="off" placeholder="Adresa, např. Masarykova 234, Hořovice" aria-label="Adresa zastávky">
+        <button class="btn" id="manualAdd" type="button">Přidat zastávku</button>
       </div>
+      <label class="check"><input id="autoBook" type="checkbox" checked> Ukládat nové zastávky do adresáře</label>
       <div id="queue" class="queue" aria-live="polite"></div>
       <div id="exNote" class="note" hidden>Zatím jsou tu ukázkové zastávky. Zmizí, jakmile přidáš první vlastní adresu.</div>
       <ul id="stopList" class="stops"></ul>
+    </section>
+
+    <section class="card" aria-labelledby="h-book">
+      <h2 id="h-book">Adresář zastávek</h2>
+      <input id="bookQ" type="text" autocomplete="off" placeholder="Hledat firmu nebo adresu" aria-label="Hledat v adresáři">
+      <ul id="bookList" class="saved"></ul>
+      <div id="bookHint" class="hint"></div>
     </section>
 
     <section class="card" aria-labelledby="h-saved">
@@ -450,6 +460,7 @@ function gmapsLinks(car, depotText) {
   S.stops.forEach(s => { if (s.geo === 'work') s.geo = hasPos(s) ? 'ok' : 'fail'; });
   S.cars = Math.max(1, Math.min(8, +S.cars || 2));
 
+  const BK = { items: [], armed: null };
   const UI = { confirmed: {}, selected: null, editing: null, queue: [], sample: null, canImg: false, plan: { cars: [] }, ready: null, clearArm: false };
 
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
@@ -565,6 +576,7 @@ function gmapsLinks(car, depotText) {
     for (const s of list) { const k = norm(s.address); if (k && !have.has(k)) { have.add(k); S.stops.push(s); added.push(s); } }
     update();
     added.filter(s => !hasPos(s)).forEach(geoFor);
+    added.filter(s => hasPos(s) && !s.ex && !s.book).forEach(bookAuto);
     return added.length;
   }
   async function geoFor(stop) {
@@ -574,6 +586,7 @@ function gmapsLinks(car, depotText) {
       stop.lat = g.lat; stop.lng = g.lng; stop.conf = g.conf; stop.geo = hasPos(g) ? 'ok' : 'fail';
     } catch (e) { stop.geo = 'fail'; }
     update();
+    if (hasPos(stop) && !stop.ex && !stop.book) bookAuto(stop);
   }
 
   async function processFiles(files) {
@@ -638,11 +651,13 @@ function gmapsLinks(car, depotText) {
       if (s.check) chips.push('<span class="chip warn">zkontroluj adresu z fotky</span>');
       if (s.ex) chips.push('<span class="chip">ukázka</span>');
       if (s.ref) chips.push(`<span class="chip">list ${esc(s.ref)}</span>`);
+      const inBook = BK.items.some(x => x.id === placeId(s.address));
+      if (inBook) chips.push('<span class="chip">v adresáři</span>');
       const sel = UI.selected === s.id ? ' sel' : '';
       if (UI.editing === s.id) {
-        return `<li class="stop${sel}" data-id="${s.id}">${mk}<div><input type="text" id="edit-${s.id}" value="${esc(s.address)}" aria-label="Adresa"></div><div class="acts"><button class="btn sm primary" data-act="save" data-id="${s.id}" type="button">Uložit</button><button class="btn sm" data-act="cancel" data-id="${s.id}" type="button">Zpět</button></div></li>`;
+        return `<li class="stop${sel}" data-id="${s.id}">${mk}<div class="addrow"><input type="text" id="editf-${s.id}" value="${esc(s.recipient || '')}" placeholder="Firma (pro koho to je)" aria-label="Firma"><input type="text" id="edit-${s.id}" value="${esc(s.address)}" aria-label="Adresa"></div><div class="acts"><button class="btn sm primary" data-act="save" data-id="${s.id}" type="button">Uložit</button><button class="btn sm" data-act="cancel" data-id="${s.id}" type="button">Zpět</button></div></li>`;
       }
-      return `<li class="stop${sel}" data-id="${s.id}">${mk}<div>${s.recipient ? `<div class="rec">${esc(s.recipient)}</div>` : ''}<div class="addr">${esc(s.address)}</div>${chips.length ? `<div class="chips">${chips.join('')}</div>` : ''}</div><div class="acts"><button class="btn sm ghost" data-act="edit" data-id="${s.id}" type="button" aria-label="Upravit adresu">Upravit</button><button class="btn sm ghost" data-act="del" data-id="${s.id}" type="button" aria-label="Smazat zastávku">Smazat</button></div></li>`;
+      return `<li class="stop${sel}" data-id="${s.id}">${mk}<div>${s.recipient ? `<div class="rec">${esc(s.recipient)}</div>` : ''}<div class="addr">${esc(s.address)}</div>${chips.length ? `<div class="chips">${chips.join('')}</div>` : ''}</div><div class="acts"><button class="btn sm ghost" data-act="edit" data-id="${s.id}" type="button" aria-label="Upravit firmu a adresu">Upravit</button>${hasPos(s) && !s.ex && !inBook ? `<button class="btn sm ghost" data-act="book" data-id="${s.id}" type="button" aria-label="Uložit do adresáře">Do adresáře</button>` : ''}<button class="btn sm ghost" data-act="del" data-id="${s.id}" type="button" aria-label="Smazat zastávku">Smazat</button></div></li>`;
     }).join('');
   }
 
@@ -706,7 +721,7 @@ function gmapsLinks(car, depotText) {
         m.on('click', () => select(it.s.id));
         m.on('dragend', ev => {
           const ll = ev.target.getLatLng(), st = S.stops.find(x => x.id === it.s.id);
-          if (st) { st.lat = +ll.lat.toFixed(6); st.lng = +ll.lng.toFixed(6); st.conf = 'high'; st.check = false; update(); }
+          if (st) { st.lat = +ll.lat.toFixed(6); st.lng = +ll.lng.toFixed(6); st.conf = 'high'; st.check = false; update(); if (BK.items.some(x => x.id === placeId(st.address))) savePlace(st); }
         });
         all.push([it.s.lat, it.s.lng]);
       });
@@ -830,12 +845,13 @@ function gmapsLinks(car, depotText) {
 
   async function addManual() {
     const v = $('manual').value.trim(); if (!v) return;
-    $('manual').value = '';
+    const firm = $('manualFirm').value.trim();
+    $('manual').value = ''; $('manualFirm').value = '';
     const c = parseCoords(v);
-    addStops([{ id: uid(), recipient: '', address: v, ref: '', lat: c ? c.lat : null, lng: c ? c.lng : null, conf: 'high', geo: c ? 'ok' : 'fail' }]);
+    addStops([{ id: uid(), recipient: firm, address: v, ref: '', lat: c ? c.lat : null, lng: c ? c.lng : null, conf: 'high', geo: c ? 'ok' : 'fail' }]);
   }
   $('manualAdd').onclick = addManual;
-  $('manual').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addManual(); } };
+  $('manualFirm').onkeydown = $('manual').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addManual(); } };
 
   ['cam', 'pick'].forEach(id => {
     $(id).onchange = e => { const f = Array.from(e.target.files || []); e.target.value = ''; processFiles(f); };
@@ -857,10 +873,13 @@ function gmapsLinks(car, depotText) {
     if (b.dataset.act === 'del') { S.stops = S.stops.filter(x => x.id !== id); if (UI.selected === id) UI.selected = null; update(); }
     else if (b.dataset.act === 'edit') { UI.editing = id; renderStops(); const i = $('edit-' + id); if (i) { i.focus(); i.select(); } }
     else if (b.dataset.act === 'cancel') { UI.editing = null; renderStops(); }
+    else if (b.dataset.act === 'book' && s) { savePlace(s, true); }
     else if (b.dataset.act === 'save' && s) {
-      const v = ($('edit-' + id).value || '').trim(); UI.editing = null;
-      if (v && v !== s.address) { s.address = v; s.ex = false; s.check = false; s.lat = null; s.lng = null; const c = parseCoords(v); if (c) { s.lat = c.lat; s.lng = c.lng; s.geo = 'ok'; s.conf = 'high'; update(); } else geoFor(s); }
-      else renderStops();
+      const v = ($('edit-' + id).value || '').trim(); const f = ($('editf-' + id).value || '').trim(); UI.editing = null;
+      const firmChanged = f !== (s.recipient || ''); s.recipient = f; if (firmChanged) s.ex = false;
+      if (v && v === s.address && firmChanged && hasPos(s) && !s.ex) bookAuto(s);
+      if (v && v !== s.address) { s.address = v; s.ex = false; s.check = false; s.lat = null; s.lng = null; const c = parseCoords(v); if (c) { s.lat = c.lat; s.lng = c.lng; s.geo = 'ok'; s.conf = 'high'; update(); bookAuto(s); } else geoFor(s); }
+      else update();
     }
   };
   $('stopList').onkeydown = e => {
@@ -886,6 +905,62 @@ function gmapsLinks(car, depotText) {
     else if (act === 'copy') { showCopy(carText(car), b); }
   };
   $('confirmAll').onclick = () => { UI.plan.cars.forEach(c => { UI.confirmed[c.idx] = sig(c); }); renderResults(); $('confirmAll').hidden = true; };
+
+  /* ---------- adresář zastávek ---------- */
+  const PKEY = 'trasa-vykladky-places-v1';
+  const bkRead = () => { try { const a = JSON.parse(localStorage.getItem(PKEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  const bkWrite = a => { try { localStorage.setItem(PKEY, JSON.stringify(a)); return true; } catch (e) { return false; } };
+  function placeId(addr) {
+    let h = 2166136261; const t = norm(addr);
+    for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return 'p' + (h >>> 0).toString(36) + t.length.toString(36);
+  }
+  const bkMsg = (t, cls) => { const e = $('bookHint'); e.textContent = t; e.className = 'hint' + (cls ? ' ' + cls : ''); };
+  function bookAuto(stop) { if ($('autoBook').checked) savePlace(stop); }
+  async function savePlace(stop, loud) {
+    if (!stop || !stop.address || !hasPos(stop)) { if (loud) bkMsg('Zastávka nemá polohu, nejde ji uložit.', 'warn'); return; }
+    const id = placeId(stop.address);
+    const rec = { kind: 'place', firma: stop.recipient || '', address: stop.address, lat: +stop.lat, lng: +stop.lng, conf: stop.conf || 'medium', savedAt: Date.now() };
+    try {
+      if (SV.cloud) {
+        if (!CKEY) return;
+        await remoteSave(id, await encrypt(rec));
+      }
+      const arr = BK.items.filter(x => x.id !== id); arr.push(Object.assign({ id }, rec)); BK.items = arr;
+      if (!SV.cloud) bkWrite(BK.items);
+      renderBook(); renderStops();
+      if (loud) bkMsg('Uloženo do adresáře.', 'ok');
+    } catch (e) { bkMsg('Uložení do adresáře se nepovedlo.', 'err'); }
+  }
+  function renderBook() {
+    const q = norm($('bookQ').value), ul = $('bookList');
+    const have = new Set(S.stops.map(s => norm(s.address)));
+    const list = BK.items.filter(p => !q || norm(p.firma + ' ' + p.address).includes(q)).sort((a, b) => (a.firma || a.address).localeCompare(b.firma || b.address, 'cs'));
+    if (!BK.items.length) { ul.innerHTML = '<li class="hint">Adresář je prázdný. Nové zastávky se do něj ukládají samy, pokud je zapnuté „Ukládat nové zastávky do adresáře“.</li>'; return; }
+    if (!list.length) { ul.innerHTML = '<li class="hint">Nic nenalezeno.</li>'; return; }
+    ul.innerHTML = list.map(p => {
+      const used = have.has(norm(p.address)), arm = BK.armed === p.id;
+      return `<li class="sv"><div><b>${esc(p.firma || p.address)}</b><small>${p.firma ? esc(p.address) : ''}</small></div><div class="acts"><button class="btn sm" type="button" data-bk="add" data-id="${esc(p.id)}"${used ? ' disabled' : ''}>${used ? 'V trase' : 'Přidat do trasy'}</button><button class="btn sm ghost" type="button" data-bk="del" data-id="${esc(p.id)}">${arm ? 'Opravdu smazat?' : 'Smazat'}</button></div></li>`;
+    }).join('');
+  }
+  $('bookQ').oninput = renderBook;
+  $('bookList').onclick = async e => {
+    const b = e.target.closest('[data-bk]'); if (!b) return;
+    const id = b.dataset.id, p = BK.items.find(x => x.id === id); if (!p) return;
+    if (b.dataset.bk === 'add') {
+      addStops([{ id: uid(), recipient: p.firma || '', address: p.address, ref: '', lat: p.lat, lng: p.lng, conf: p.conf || 'high', geo: 'ok', book: true }]);
+      renderBook(); return;
+    }
+    if (BK.armed !== id) { BK.armed = id; renderBook(); setTimeout(() => { if (BK.armed === id) { BK.armed = null; renderBook(); } }, 3500); return; }
+    BK.armed = null;
+    try {
+      if (SV.cloud) await remoteDelete(id);
+      BK.items = BK.items.filter(x => x.id !== id);
+      if (!SV.cloud) bkWrite(BK.items);
+      bkMsg('Smazáno z adresáře.', '');
+    } catch (er) { bkMsg('Smazání se nepovedlo.', 'err'); }
+    renderBook(); renderStops();
+  };
 
   /* ---------- uložené trasy ---------- */
   const LKEY = 'trasa-vykladky-saved-v1';
@@ -1008,12 +1083,18 @@ function gmapsLinks(car, depotText) {
   async function refreshSaved() {
     if (!SV.cloud || !CKEY) return;
     try {
-      const rows = await remoteList(), out = [];
-      for (const r of rows) { try { const o = await decrypt(r.data); if (o && o.name) out.push(Object.assign({ id: r.id }, o)); } catch (e) { } }
+      const rows = await remoteList(), out = [], places = [];
+      for (const r of rows) {
+        try {
+          const o = await decrypt(r.data);
+          if (o && o.kind === 'place' && o.address) places.push(Object.assign({ id: r.id }, o));
+          else if (o && o.name) out.push(Object.assign({ id: r.id }, o));
+        } catch (e) { }
+      }
       out.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
-      SV.items = out; SV.offline = false;
+      SV.items = out; BK.items = places; SV.offline = false;
     } catch (e) { SV.offline = true; }
-    renderSaved();
+    renderSaved(); renderBook(); renderStops();
   }
   async function unlock(pass, keep) {
     if (!(window.crypto && crypto.subtle)) throw { code: 'nocrypto' };
@@ -1022,7 +1103,7 @@ function gmapsLinks(car, depotText) {
     try { if (keep) localStorage.setItem('trasa-pw', pass); else localStorage.removeItem('trasa-pw'); } catch (e) { }
     $('gate').hidden = true;
     SV.cloud = !!(CFG.url && CFG.key);
-    SV.items = lsRead(); renderSaved();
+    SV.items = lsRead(); BK.items = bkRead(); renderSaved(); renderBook(); renderStops();
     clearInterval(SV.timer);
     if (SV.cloud) { refreshSaved(); SV.timer = setInterval(refreshSaved, 30000); }
     return true;
@@ -1038,7 +1119,7 @@ function gmapsLinks(car, depotText) {
   };
   $('lockBtn').onclick = () => {
     try { localStorage.removeItem('trasa-pw'); } catch (e) { }
-    CKEY = null; SV.items = []; clearInterval(SV.timer); renderSaved();
+    CKEY = null; SV.items = []; BK.items = []; clearInterval(SV.timer); renderSaved(); renderBook(); renderStops();
     $('gate').hidden = false; $('pw').focus();
   };
   (async () => {
@@ -1051,6 +1132,7 @@ function gmapsLinks(car, depotText) {
   $('ret').checked = !!S.ret; $('balance').checked = !!S.balance;
   if (S.depot.text && !hasPos(S.depot)) S.depot.geo = 'fail';
   renderCaps();
+  renderBook();
   update();
 
   window.addEventListener('resize', () => { if (LM) LM.invalidateSize(); });
