@@ -1,6 +1,6 @@
-// Nastavení serveru pro ukládání tras (Supabase). Postup je v README.md.
-// Dokud jsou hodnoty prázdné, trasy se ukládají jen v prohlížeči.
+// Nastavení serveru pro ukládání tras (Supabase).
+// Klíč je veřejný (Publishable key), data jsou navíc zašifrovaná heslem aplikace.
 window.TRASA_CONFIG = {
-  url: '',   // např. 'https://abcdefgh.supabase.co'
-  key: ''    // veřejný klíč "anon public" z Project Settings, API
+  url: 'https://csiikjzlllqmlhpzrlwr.supabase.co',
+  key: 'sb_publishable_6bIG-4NMOexoVykSRunBWA_6gMeICDS'
 };
