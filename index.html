@@ -84,6 +84,7 @@ input[type=text],input[type=time],input[type=number]{
 .check{display:flex; gap:10px; align-items:center; min-height:32px; cursor:pointer}
 .check input{width:20px; height:20px; margin:0; accent-color:var(--ink)}
 
+.petr [aria-labelledby="h-cars"],.petr [aria-labelledby="h-stops"],.petr [aria-labelledby="h-book"],.petr .savectl{display:none!important}
 .fleet{display:grid; gap:8px}
 .frow{display:grid; grid-template-columns:minmax(0,1fr) 120px; gap:10px; align-items:center}
 .frow .check{min-height:44px}
@@ -200,6 +201,7 @@ input[type=date]{min-height:44px; font-size:16px; width:100%}
 <header class="bar"><div class="wrap"><b class="badge">TURTO</b><h1>Trasa vykládky</h1><button class="btn sm ghost lockbtn" id="lockBtn" type="button">Zamknout</button></div></header>
 <main class="wrap">
 <div class="app">
+  <div id="petrBar" class="note" hidden>Přihlášen: Petr. Vidíš jen trasy pro auto Turto 3.</div>
   <div class="top">
     <p>Vyfoť dodací listy a zvol, která auta jedou. Zastávky se rozdělí tak, aby měl každý vůz body blízko sebe, a seřadí se do nejkratší cesty.</p>
   </div>
@@ -257,12 +259,12 @@ input[type=date]{min-height:44px; font-size:16px; width:100%}
 
     <section class="card" aria-labelledby="h-saved">
       <h2 id="h-saved">Uložené trasy</h2>
-      <div class="hint">Trasa se uloží pod datem závozu. Ulož znovu stejný den a přepíše se.</div>
-      <div class="row" style="flex-wrap:nowrap">
+      <div class="hint savectl">Trasa se uloží pod datem závozu. Ulož znovu stejný den a přepíše se. Petr (druhé heslo) vidí z každého závozu jen auto Turto 3.</div>
+      <div class="row savectl" style="flex-wrap:nowrap">
         <input id="saveName" type="text" autocomplete="off" placeholder="Poznámka (nepovinné), např. Praha východ" aria-label="Poznámka k uložené trase">
         <button class="btn primary" id="saveBtn" type="button">Uložit</button>
       </div>
-      <div id="saveMsg" class="hint" aria-live="polite"></div>
+      <div id="saveMsg" class="hint savectl" aria-live="polite"></div>
       <ul id="savedList" class="saved"></ul>
       <div id="saveWhere" class="hint"></div>
     </section>
@@ -521,9 +523,9 @@ function gmapsLinks(car, depotText) {
   const activeFleet = () => S.fleet.map((f, i) => ({ idx: i, name: CAR_NAMES[i], max: f.max, on: f.on })).filter(f => f.on);
 
   const BK = { items: [], armed: null };
-  const UI = { confirmed: {}, selected: null, editing: null, queue: [], sample: null, canImg: false, plan: { cars: [] }, ready: null, clearArm: false };
+  const UI = { confirmed: {}, selected: null, editing: null, queue: [], sample: null, canImg: false, plan: { cars: [] }, ready: null, clearArm: false, petr: false };
 
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
+  function save() { if (UI.petr) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
   const dep = () => hasPos(S.depot) ? S.depot : null;
 
   /* ---------- OCR a poloha adres (v prohlížeči) ---------- */
@@ -850,7 +852,7 @@ function gmapsLinks(car, depotText) {
       L.polyline(c.geom || base, { color: col, weight: 4, opacity: 0.85, dashArray: c.geom ? null : '6 8' }).addTo(LL);
       c.items.forEach((it, k) => {
         const on = UI.selected === it.s.id;
-        const m = L.marker([it.s.lat, it.s.lng], { icon: pin(k + 1, col, on), draggable: true, zIndexOffset: on ? 1000 : 0 }).addTo(LL);
+        const m = L.marker([it.s.lat, it.s.lng], { icon: pin(k + 1, col, on), draggable: !UI.petr, zIndexOffset: on ? 1000 : 0 }).addTo(LL);
         m.bindTooltip(esc(`${c.name}, ${k + 1}. ${it.s.recipient || it.s.address}`));
         m.on('click', () => select(it.s.id));
         m.on('dragend', ev => {
@@ -1143,7 +1145,7 @@ function gmapsLinks(car, depotText) {
       const n = (r.stops || []).length, d = new Date(r.savedAt || 0);
       const when = isFinite(d) ? d.toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
       const arm = SV.armed === r.id;
-      return `<li class="sv"><div><b>${esc(r.name)}</b><small>${n} ${pl(n, 'zastávka', 'zastávky', 'zastávek')} · ${Array.isArray(r.fleet) ? r.fleet.filter(f => f.on).length : (r.cars || 1)} ${pl(Array.isArray(r.fleet) ? r.fleet.filter(f => f.on).length : (r.cars || 1), 'auto', 'auta', 'aut')} · uloženo ${esc(when)}</small></div><div class="acts"><button class="btn sm" type="button" data-sv="load" data-id="${esc(r.id)}">Načíst</button><button class="btn sm ghost" type="button" data-sv="del" data-id="${esc(r.id)}">${arm ? 'Opravdu smazat?' : 'Smazat'}</button></div></li>`;
+      return `<li class="sv"><div><b>${esc(r.name)}</b><small>${n} ${pl(n, 'zastávka', 'zastávky', 'zastávek')} · ${Array.isArray(r.fleet) ? r.fleet.filter(f => f.on).length : (r.cars || 1)} ${pl(Array.isArray(r.fleet) ? r.fleet.filter(f => f.on).length : (r.cars || 1), 'auto', 'auta', 'aut')} · uloženo ${esc(when)}</small></div><div class="acts"><button class="btn sm" type="button" data-sv="load" data-id="${esc(r.id)}">Načíst</button>${UI.petr ? '' : `<button class="btn sm ghost" type="button" data-sv="del" data-id="${esc(r.id)}">${arm ? 'Opravdu smazat?' : 'Smazat'}</button>`}</div></li>`;
     }).join('');
   }
 
@@ -1160,7 +1162,7 @@ function gmapsLinks(car, depotText) {
     }));
     $('saveBtn').disabled = true;
     try {
-      if (SV.cloud) { await remoteSave(id, await encrypt(rec)); await refreshSaved(); }
+      if (SV.cloud) { await remoteSave(id, await encrypt(rec)); try { await syncPetr(id, rec, UI.plan.cars.find(c => c.idx === PETR_CAR)); } catch (e) { } await refreshSaved(); }
       else {
         const arr = SV.items.filter(r => r.id !== id); arr.unshift(Object.assign({ id }, rec)); arr.sort(bySaved);
         if (!lsWrite(arr)) throw new Error('ls');
@@ -1190,7 +1192,9 @@ function gmapsLinks(car, depotText) {
     $('depot').value = S.depot.text; $('start').value = S.start; $('svc').value = S.svc; $('speed').value = S.speed;
     $('ret').checked = S.ret; $('balance').checked = S.balance;
     update();
-    renderControls(); saveMsg(`Načteno: ${r.name}. Zbývá potvrdit trasy jednotlivých aut.`, 'ok');
+    renderControls();
+    if (UI.petr) { UI.plan.cars.forEach(c => { UI.confirmed[c.idx] = sig(c); }); renderResults(); }
+    saveMsg(`Načteno: ${r.name}. Zbývá potvrdit trasy jednotlivých aut.`, 'ok');
   }
 
   $('saveBtn').onclick = saveRoute;
@@ -1202,7 +1206,7 @@ function gmapsLinks(car, depotText) {
     if (SV.armed !== id) { SV.armed = id; renderSaved(); setTimeout(() => { if (SV.armed === id) { SV.armed = null; renderSaved(); } }, 3500); return; }
     SV.armed = null;
     try {
-      if (SV.cloud) { await remoteDelete(id); await refreshSaved(); }
+      if (SV.cloud) { await remoteDelete(id); try { await remoteDelete('p:' + id); } catch (e) { } await refreshSaved(); }
       else { SV.items = SV.items.filter(x => x.id !== id); lsWrite(SV.items); }
       saveMsg('Smazáno.', '');
     } catch (er) { saveMsg('Smazání se nepovedlo.', 'err'); }
@@ -1212,6 +1216,9 @@ function gmapsLinks(car, depotText) {
   /* ---------- heslo a ukládání na server ---------- */
   const CFG = window.TRASA_CONFIG || {};
   const PASS_SALT = 'trasa-turto-v1', PASS_HASH = 'b94a87ef1794ece1e32d231634d393e67d19c69d690b6f0dd98213d9ab4bbbb8';
+  /* Druhé heslo: jen ověřovací otisk a klíč zabalený hlavním heslem. Bez hlavního hesla se z kódu nedá nic přečíst. */
+  const PETR_HASH = '59375668a5954999788625ad3292c7957efbedc1210ba827f7bd65748439df8b', PETR_WRAP = 'reBZIxeXM4Ugv4n6.+JTPnXIURdDnPvhMIiKXz8b96Ycg1ThSt+E7/0ZlqHH8brIpDi+I49jst9jmgqYt';
+  let PK = null;
   const te = new TextEncoder();
   const hex = b => Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
   const b64 = b => btoa(String.fromCharCode.apply(null, Array.from(new Uint8Array(b))));
@@ -1221,9 +1228,9 @@ function gmapsLinks(car, depotText) {
     const k = await crypto.subtle.importKey('raw', te.encode(pass), 'PBKDF2', false, ['deriveBits']);
     return crypto.subtle.deriveBits({ name: 'PBKDF2', salt: te.encode(PASS_SALT + ':' + tag), iterations: 200000, hash: 'SHA-256' }, k, 256);
   }
-  async function encrypt(obj) {
+  async function encrypt(obj, key) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
-    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, CKEY, te.encode(JSON.stringify(obj)));
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key || CKEY, te.encode(JSON.stringify(obj)));
     return b64(iv) + '.' + b64(ct);
   }
   async function decrypt(str) {
@@ -1250,10 +1257,45 @@ function gmapsLinks(car, depotText) {
     const r = await fetch(base() + '?id=eq.' + encodeURIComponent(id), { method: 'DELETE', headers: hdr({ Prefer: 'return=minimal' }) });
     if (!r.ok) throw new Error('http ' + r.status);
   }
+  /* Kopie závozu jen pro Petra: pouze zastávky auta Turto 3, zašifrováno jeho klíčem. */
+  const PETR_CAR = 3;
+  function petrCopy(rec, car) {
+    return {
+      kind: 'route', name: rec.name, day: rec.day, note: rec.note || '', savedAt: rec.savedAt,
+      fleet: [0, 1, 2, 3].map(i => ({ on: i === PETR_CAR, max: null })),
+      ret: rec.ret, start: rec.start, svc: rec.svc, speed: rec.speed, balance: false, depot: rec.depot,
+      stops: car.items.map(it => ({ id: it.s.id, recipient: it.s.recipient || '', address: it.s.address, ref: it.s.ref || '', lat: it.s.lat, lng: it.s.lng, conf: it.s.conf || 'medium', ex: false, car: PETR_CAR }))
+    };
+  }
+  async function syncPetr(id, rec, car) {
+    if (!SV.cloud || !PK) return;
+    if (!car) { await remoteDelete('p:' + id); return; }
+    await remoteSave('p:' + id, await encrypt(petrCopy(rec, car), PK));
+  }
+  async function backfillPetr(have) {
+    if (!SV.cloud || !PK) return;
+    for (const r of SV.items) {
+      if (have.has('p:' + r.id) || !(r.stops || []).length) continue;
+      try {
+        const fleet = Array.isArray(r.fleet) && r.fleet.length === 4 ? r.fleet.map((f, i) => ({ idx: i, name: CAR_NAMES[i], max: f.max, on: f.on })).filter(f => f.on) : CAR_NAMES.map((n, i) => ({ idx: i, name: n, max: null, on: i < Math.max(1, Math.min(4, +r.cars || 2)) })).filter(f => f.on);
+        const pl2 = planRoutes((r.stops || []).map(s => Object.assign({}, s)), { fleet, depot: r.depot, ret: r.ret, start: r.start, svc: r.svc, speed: r.speed, balance: r.balance !== false });
+        await syncPetr(r.id, r, pl2.cars.find(c => c.idx === PETR_CAR));
+      } catch (e) { }
+    }
+  }
+  function petrAutoLoad() {
+    if (!UI.petr || UI.petrLoaded || !SV.items.length) return;
+    UI.petrLoaded = true;
+    const today = dayKey(new Date());
+    const items = SV.items.slice().sort((a, b) => dayOf(a).localeCompare(dayOf(b)));
+    const pick = items.find(r => dayOf(r) === today) || items.find(r => dayOf(r) > today) || items[items.length - 1];
+    if (pick) loadRoute(pick);
+  }
   async function refreshSaved() {
     if (!SV.cloud || !CKEY) return;
     try {
       const rows = await remoteList(), out = [], places = [];
+      const have = new Set(rows.map(r => r.id));
       for (const r of rows) {
         try {
           const o = await decrypt(r.data);
@@ -1263,17 +1305,26 @@ function gmapsLinks(car, depotText) {
       }
       out.sort(bySaved);
       SV.items = out; BK.items = places; SV.offline = false;
+      if (!UI.petr && !UI.backfilled) { UI.backfilled = true; backfillPetr(have); }
     } catch (e) { SV.offline = true; }
-    renderSaved(); renderBook(); renderStops();
+    renderSaved(); renderBook(); renderStops(); petrAutoLoad();
   }
   async function unlock(pass, keep) {
     if (!(window.crypto && crypto.subtle)) throw { code: 'nocrypto' };
-    if (hex(await kdf(pass, 'check')) !== PASS_HASH) return false;
+    const h = hex(await kdf(pass, 'check'));
+    const petr = h === PETR_HASH;
+    if (h !== PASS_HASH && !petr) return false;
     CKEY = await crypto.subtle.importKey('raw', await kdf(pass, 'data'), 'AES-GCM', false, ['encrypt', 'decrypt']);
+    if (!petr) {
+      try { const [wi, wc] = PETR_WRAP.split('.'); const raw = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(wi) }, CKEY, unb64(wc)); PK = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']); } catch (e) { PK = null; }
+    }
+    UI.petr = petr;
+    document.body.classList.toggle('petr', petr); $('petrBar').hidden = !petr;
+    if (petr) { S.stops = []; S.fleet = CAR_NAMES.map((_, i) => ({ on: i === PETR_CAR, max: null })); UI.confirmed = {}; UI.selected = null; BK.items = []; update(); }
     try { if (keep) localStorage.setItem('trasa-pw', pass); else localStorage.removeItem('trasa-pw'); } catch (e) { }
     $('gate').hidden = true;
     SV.cloud = !!(CFG.url && CFG.key);
-    SV.items = lsRead(); BK.items = bkRead(); renderSaved(); renderBook(); renderStops();
+    SV.items = petr ? [] : lsRead(); BK.items = petr ? [] : bkRead(); renderSaved(); renderBook(); renderStops();
     clearInterval(SV.timer);
     if (SV.cloud) { refreshSaved(); SV.timer = setInterval(refreshSaved, 30000); }
     return true;
@@ -1289,6 +1340,7 @@ function gmapsLinks(car, depotText) {
   };
   $('lockBtn').onclick = () => {
     try { localStorage.removeItem('trasa-pw'); } catch (e) { }
+    if (UI.petr) { location.reload(); return; }
     CKEY = null; SV.items = []; BK.items = []; clearInterval(SV.timer); renderSaved(); renderBook(); renderStops();
     $('gate').hidden = false; $('pw').focus();
   };
